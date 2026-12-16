@@ -5,15 +5,16 @@ import { useEffect, useRef, useState } from "react";
 import CursorGrid from "./CursorGrid";
 import FadeContent from "./FadeContent";
 
-const showLoader = true;
 const maxParallaxSpeed = 40; // CSS pixels per second
+const minimumLoaderDuration = 2000;
+const maximumLoaderDuration = 5000;
 
 export default function HeroScene() {
   const sceneRef = useRef<HTMLDivElement>(null);
   const [heroReady, setHeroReady] = useState(false);
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
-  const loading = showLoader && !timedOut && !(heroReady && minimumElapsed);
+  const loading = !timedOut && !(heroReady && minimumElapsed);
 
   useEffect(() => {
     if (loading) return;
@@ -104,10 +105,8 @@ export default function HeroScene() {
   }, [loading]);
 
   useEffect(() => {
-    if (!showLoader) return;
-
-    const minimum = window.setTimeout(() => setMinimumElapsed(true), 1000);
-    const timeout = window.setTimeout(() => setTimedOut(true), 5000);
+    const minimum = window.setTimeout(() => setMinimumElapsed(true), minimumLoaderDuration);
+    const timeout = window.setTimeout(() => setTimedOut(true), maximumLoaderDuration);
 
     return () => {
       window.clearTimeout(minimum);
