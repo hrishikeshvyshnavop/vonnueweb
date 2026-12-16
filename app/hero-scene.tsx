@@ -8,13 +8,40 @@ import FadeContent from "./FadeContent";
 const maxParallaxSpeed = 40; // CSS pixels per second
 const minimumLoaderDuration = 2000;
 const maximumLoaderDuration = 5000;
+const loaderCompletionDuration = 160;
 
-export default function HeroScene() {
+function LoaderCount({ complete, fontClassName }: { complete: boolean; fontClassName: string }) {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (complete) return;
+    const start = performance.now();
+    const timer = window.setInterval(() => {
+      const elapsed = performance.now() - start;
+      setProgress(Math.min(99, Math.floor(elapsed / minimumLoaderDuration * 100)));
+      if (elapsed >= minimumLoaderDuration) window.clearInterval(timer);
+    }, 32);
+    return () => window.clearInterval(timer);
+  }, [complete]);
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`${fontClassName} absolute bottom-4 left-4 text-[clamp(3.5rem,12vw,11rem)] leading-none font-semibold tracking-[-0.055em] text-white tabular-nums sm:bottom-6 sm:left-6`}
+    >
+      {complete ? 100 : progress}%
+    </div>
+  );
+}
+
+export default function HeroScene({ titleFontClassName }: { titleFontClassName: string }) {
   const sceneRef = useRef<HTMLDivElement>(null);
   const [heroReady, setHeroReady] = useState(false);
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
-  const loading = !timedOut && !(heroReady && minimumElapsed);
+  const [loaderDismissed, setLoaderDismissed] = useState(false);
+  const loading = !loaderDismissed;
+  const loaderComplete = timedOut || (heroReady && minimumElapsed);
 
   useEffect(() => {
     if (loading) return;
@@ -106,13 +133,19 @@ export default function HeroScene() {
 
   useEffect(() => {
     const minimum = window.setTimeout(() => setMinimumElapsed(true), minimumLoaderDuration);
-    const timeout = window.setTimeout(() => setTimedOut(true), maximumLoaderDuration);
+    const timeout = window.setTimeout(() => setTimedOut(true), maximumLoaderDuration - loaderCompletionDuration);
 
     return () => {
       window.clearTimeout(minimum);
       window.clearTimeout(timeout);
     };
   }, []);
+
+  useEffect(() => {
+    if (!loaderComplete) return;
+    const timer = window.setTimeout(() => setLoaderDismissed(true), loaderCompletionDuration);
+    return () => window.clearTimeout(timer);
+  }, [loaderComplete]);
 
   return (
     <>
@@ -150,7 +183,7 @@ export default function HeroScene() {
       </div>
 
       {loading && (
-        <div className="fixed inset-0 z-50 isolate grid place-items-center overflow-hidden bg-[#10190f] p-6 [@media(scripting:none)]:hidden">
+        <div className="fixed inset-0 z-50 isolate overflow-hidden bg-[#10190f] [@media(scripting:none)]:hidden">
           <div aria-hidden="true" className="absolute inset-0 -z-10">
             <Image
               src="/vonnue-loader-poster.jpg"
@@ -181,12 +214,8 @@ export default function HeroScene() {
               dpr={1}
             />
           </div>
-          <div role="status" className="w-full max-w-xs text-center font-mono text-white">
-            <p className="text-sm font-medium text-[#d9e6ae]">Wayanad, Kerala</p>
-            <p className="mt-2 text-3xl font-semibold tracking-tight">Air Quality Index</p>
-            <div aria-hidden="true" className="mx-auto my-5 h-1.5 w-44 rounded-full bg-linear-to-r from-[#83b67a] via-[#e6c879] to-[#cc806c] motion-safe:animate-pulse" />
-            <p className="text-sm text-white/85">Loading scene…</p>
-          </div>
+          <p role="status" className="sr-only">Loading Air Quality Index scene…</p>
+          <LoaderCount complete={loaderComplete} fontClassName={titleFontClassName} />
         </div>
       )}
     </>

@@ -14,7 +14,7 @@ const poppins = Poppins({
 export default function Home() {
   return (
     <main className="relative isolate flex min-h-svh flex-col bg-[#10190f] font-sans text-[#faf5e8]">
-      <HeroScene />
+      <HeroScene titleFontClassName={poppins.className} />
 
       <section
         aria-labelledby="hero-title"
