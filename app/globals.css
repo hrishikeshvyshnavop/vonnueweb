@@ -26,6 +26,20 @@ body {
 }
 
 @keyframes hero-idle-drift {
-  from { transform: translate3d(-4px, 2px, 0) scale(1); }
-  to { transform: translate3d(4px, -3px, 0) scale(1.025); }
+  from { transform: translate3d(-4px, 2px, 0); }
+  to { transform: translate3d(4px, -3px, 0); }
+}
+
+@keyframes hero-zoom {
+  from { scale: 1; }
+  to { scale: 1.08; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-image-motion {
+    animation:
+      hero-idle-drift 12s ease-in-out infinite alternate,
+      hero-zoom 9s ease-in-out infinite alternate;
+    animation-play-state: var(--hero-drift-state, running), running;
+  }
 }

@@ -162,7 +162,7 @@ export default function HeroScene({ titleFontClassName }: { titleFontClassName: 
               fill
               preload
               sizes="100vw"
-              className="object-cover object-[51%_center] motion-safe:animate-[hero-idle-drift_12s_ease-in-out_infinite_alternate] motion-safe:[animation-play-state:var(--hero-drift-state,running)]"
+              className="hero-image-motion object-cover object-[51%_center]"
               onLoad={() => setHeroReady(true)}
               onError={() => setHeroReady(true)}
             />
