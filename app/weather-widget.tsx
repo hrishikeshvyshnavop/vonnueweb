@@ -1,23 +1,28 @@
 ﻿import { connection } from "next/server";
 
-async function getTemperature(apiKey: string | undefined) {
-  const host = apiKey ? "customer-api" : "api";
+async function getReading(
+  field: "temperature_2m" | "us_aqi",
+  apiKey: string | undefined,
+) {
+  const isTemperature = field === "temperature_2m";
+  const host = isTemperature ? "api" : "air-quality-api";
+  const path = isTemperature ? "forecast" : "air-quality";
   const query = new URLSearchParams({
     latitude: "11.6103",
     longitude: "76.0828",
-    current: "temperature_2m",
+    current: field,
   });
   if (apiKey) query.set("apikey", apiKey);
 
   try {
     const response = await fetch(
-      `https://${host}.open-meteo.com/v1/forecast?${query}`,
+      `https://${apiKey ? "customer-" : ""}${host}.open-meteo.com/v1/${path}?${query}`,
       { next: { revalidate: 600 }, signal: AbortSignal.timeout(3500) },
     );
     if (!response.ok) return null;
 
-    const data = (await response.json()) as { current?: { temperature_2m?: unknown } };
-    const value = data?.current?.temperature_2m;
+    const data = (await response.json()) as { current?: Record<string, unknown> };
+    const value = data?.current?.[field];
     return typeof value === "number" && Number.isFinite(value)
       ? Math.round(value)
       : null;
@@ -32,17 +37,25 @@ export default async function WeatherWidget() {
   const apiKey = process.env.OPEN_METEO_API_KEY;
   if (!apiKey && process.env.NODE_ENV === "production") return null;
 
-  const temperature = await getTemperature(apiKey);
-  if (temperature === null) return null;
+  const [temperature, aqi] = await Promise.all([
+    getReading("temperature_2m", apiKey),
+    getReading("us_aqi", apiKey),
+  ]);
+  if (temperature === null && aqi === null) return null;
+
+  const readings = [
+    temperature === null ? null : `${temperature} °C`,
+    aqi === null ? null : `${aqi} US AQI`,
+  ].filter(Boolean).join(" · ");
 
   return (
     <a
       href="https://open-meteo.com/"
-      title="Kalpetta, Wayanad · Weather by Open-Meteo"
-      aria-label={`${temperature} degrees Celsius in Kalpetta, Wayanad. Weather by Open-Meteo.`}
+      title="Kalpetta, Wayanad · Open-Meteo and CAMS"
+      aria-label={`${readings} in Kalpetta, Wayanad. Data from Open-Meteo and CAMS.`}
       className="absolute bottom-4 left-4 text-lg font-medium text-white tabular-nums hover:underline sm:bottom-6 sm:left-6"
     >
-      {temperature} °C
+      {readings}
     </a>
   );
 }
