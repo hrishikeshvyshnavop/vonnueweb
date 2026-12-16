@@ -1,0 +1,23 @@
+.blur-text {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.blur-text__word {
+  display: inline-flex;
+  transition: filter 450ms ease, opacity 450ms ease;
+}
+
+.blur-text__piece {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .blur-text__word,
+  .blur-text__piece {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

@@ -1,5 +1,6 @@
 import { Poppins } from "next/font/google";
 import { Suspense } from "react";
+import BlurText from "./BlurText";
 import HeroScene from "./hero-scene";
 import WeatherWidget from "./weather-widget";
 
@@ -18,12 +19,16 @@ export default function Home() {
         aria-labelledby="hero-title"
         className={`${poppins.className} flex flex-1 flex-col items-center justify-center px-5 py-16 text-center`}
       >
-        <h1
+        <BlurText
+          as="h1"
           id="hero-title"
-          className="max-w-[15ch] text-[clamp(2.75rem,7vw,7rem)] leading-[1.02] font-semibold tracking-[-0.055em] text-balance"
-        >
-          Build what comes next.
-        </h1>
+          text="Build what comes next."
+          trigger="load"
+          delay={110}
+          distance={16}
+          blur={8}
+          className="max-w-[15ch] justify-center text-[clamp(2.75rem,7vw,7rem)] leading-[1.02] font-semibold tracking-[-0.055em]"
+        />
         <p className="mt-5 max-w-md text-base leading-relaxed text-[#f1ebdc] sm:text-lg">
           Advisory, design and engineering for startups and enterprises.
         </p>
