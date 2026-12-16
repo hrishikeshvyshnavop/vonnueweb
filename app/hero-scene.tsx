@@ -27,7 +27,7 @@ export default function HeroScene() {
     <>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <Image
-          src="/vonnue-meadow-hero.png"
+          src="/vonnue-misty-forest-hero.png"
           alt=""
           fill
           preload
