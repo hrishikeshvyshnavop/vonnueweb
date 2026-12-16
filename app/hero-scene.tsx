@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import CursorGrid from "./CursorGrid";
 import FadeContent from "./FadeContent";
 
-const showLoader = false;
+const showLoader = true;
 const maxParallaxSpeed = 40; // CSS pixels per second
 
 export default function HeroScene() {
@@ -16,6 +16,8 @@ export default function HeroScene() {
   const loading = showLoader && !timedOut && !(heroReady && minimumElapsed);
 
   useEffect(() => {
+    if (loading) return;
+
     const scene = sceneRef.current;
     const hero = scene?.parentElement;
     if (!scene || !hero) return;
@@ -99,7 +101,7 @@ export default function HeroScene() {
       motion.removeEventListener("change", reset);
       reset();
     };
-  }, []);
+  }, [loading]);
 
   useEffect(() => {
     if (!showLoader) return;
@@ -117,7 +119,7 @@ export default function HeroScene() {
     <>
       <div ref={sceneRef} aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute inset-0 motion-safe:-inset-5 motion-safe:[translate:var(--hero-x,0px)_var(--hero-y,0px)]">
-          <FadeContent effect="mist" trigger="mount" duration={1.8} ready={heroReady} className="absolute inset-0">
+          <FadeContent effect="mist" trigger="mount" duration={1.8} ready={heroReady && !loading} className="absolute inset-0">
             <Image
               src="/vonnue-misty-forest-hero.png"
               alt=""
@@ -131,7 +133,7 @@ export default function HeroScene() {
           </FadeContent>
         </div>
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#0b130b70,transparent_28%,#0b130b80_50%,transparent_78%,#0b130ba6)]" />
-        <CursorGrid
+        {!loading && <CursorGrid
           className="cursor-grid--hero"
           cellSize={60}
           color="#d9e6ae"
@@ -145,7 +147,7 @@ export default function HeroScene() {
           spotlight={0.22}
           intro={false}
           dpr={1}
-        />
+        />}
       </div>
 
       {loading && (
@@ -169,8 +171,18 @@ export default function HeroScene() {
               className="absolute inset-0 size-full object-cover motion-reduce:hidden"
             />
             <div className="absolute inset-0 bg-[#0b130b]/60" />
+            <CursorGrid
+              className="cursor-grid--hero"
+              color="#d9e6ae"
+              gridColor="#d9e6ae"
+              gridOpacity={0.08}
+              maxOpacity={0.3}
+              spotlight={0.2}
+              clickPulse={false}
+              dpr={1}
+            />
           </div>
-          <div role="status" className="w-full max-w-xs text-center text-white">
+          <div role="status" className="w-full max-w-xs text-center font-mono text-white">
             <p className="text-sm font-medium text-[#d9e6ae]">Wayanad, Kerala</p>
             <p className="mt-2 text-3xl font-semibold tracking-tight">Air Quality Index</p>
             <div aria-hidden="true" className="mx-auto my-5 h-1.5 w-44 rounded-full bg-linear-to-r from-[#83b67a] via-[#e6c879] to-[#cc806c] motion-safe:animate-pulse" />
