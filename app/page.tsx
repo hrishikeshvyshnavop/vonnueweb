@@ -19,9 +19,13 @@ export default function Home() {
       </div>
 
       <header className="mx-[6vw] flex items-center justify-between gap-4 border-b border-[#faf5e840] py-5 md:py-7">
-        <span className="text-3xl font-semibold tracking-[-0.075em]">
-          vonnue<span className="text-[#d9e6ae]">.</span>
-        </span>
+        <Image
+          src="/vonnue-logo.svg"
+          alt="Vonnue"
+          width={418}
+          height={68}
+          className="h-6 w-auto md:h-8"
+        />
         <span className="text-xs font-medium text-[#faf5e8] sm:text-sm">
           Wayanad, Kerala
         </span>
