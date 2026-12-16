@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import CursorGrid from "./CursorGrid";
 import FadeContent from "./FadeContent";
 
 const showLoader = false;
@@ -130,6 +131,21 @@ export default function HeroScene() {
           </FadeContent>
         </div>
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#0b130b70,transparent_28%,#0b130b80_50%,transparent_78%,#0b130ba6)]" />
+        <CursorGrid
+          className="cursor-grid--hero"
+          cellSize={60}
+          color="#d9e6ae"
+          gridColor="#e6ebd4"
+          radius={150}
+          holdTime={200}
+          fadeDuration={650}
+          fillOpacity={0.035}
+          gridOpacity={0.025}
+          maxOpacity={0.22}
+          spotlight={0.22}
+          intro={false}
+          dpr={1}
+        />
       </div>
 
       {loading && (
