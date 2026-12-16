@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import CursorGrid from "./CursorGrid";
 import FadeContent from "./FadeContent";
+import Noise from "./Noise";
 
 const maxParallaxSpeed = 40; // CSS pixels per second
 const showLoader = false;
@@ -165,6 +166,7 @@ export default function HeroScene({ titleFontClassName }: { titleFontClassName: 
               onLoad={() => setHeroReady(true)}
               onError={() => setHeroReady(true)}
             />
+            <Noise opacity={0.16} size={1} fps={12} blendMode="overlay" contrast={0.6} />
           </FadeContent>
         </div>
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#0b130b70,transparent_28%,#0b130b80_50%,transparent_78%,#0b130ba6)]" />
