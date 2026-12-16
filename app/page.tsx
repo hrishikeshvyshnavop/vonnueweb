@@ -1,7 +1,7 @@
 import { Poppins } from "next/font/google";
 import { Suspense } from "react";
 import HeroScene from "./hero-scene";
-import WeatherWidget, { WeatherCard } from "./weather-widget";
+import WeatherWidget from "./weather-widget";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -16,7 +16,7 @@ export default function Home() {
 
       <section
         aria-labelledby="hero-title"
-        className={`${poppins.className} flex flex-1 flex-col items-center justify-center px-5 py-32 text-center`}
+        className={`${poppins.className} flex flex-1 flex-col items-center justify-center px-5 py-16 text-center`}
       >
         <h1
           id="hero-title"
@@ -28,7 +28,7 @@ export default function Home() {
           Advisory, design and engineering for startups and enterprises.
         </p>
       </section>
-      <Suspense fallback={<WeatherCard />}>
+      <Suspense fallback={null}>
         <WeatherWidget />
       </Suspense>
     </main>
