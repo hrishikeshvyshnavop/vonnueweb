@@ -6,6 +6,7 @@ import CursorGrid from "./CursorGrid";
 import FadeContent from "./FadeContent";
 
 const maxParallaxSpeed = 40; // CSS pixels per second
+const showLoader = false;
 const minimumLoaderDuration = 2000;
 const maximumLoaderDuration = 5000;
 const loaderCompletionDuration = 160;
@@ -40,8 +41,8 @@ export default function HeroScene({ titleFontClassName }: { titleFontClassName: 
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [loaderDismissed, setLoaderDismissed] = useState(false);
-  const loading = !loaderDismissed;
-  const loaderComplete = timedOut || (heroReady && minimumElapsed);
+  const loading = showLoader && !loaderDismissed;
+  const loaderComplete = showLoader && (timedOut || (heroReady && minimumElapsed));
 
   useEffect(() => {
     if (loading) return;
@@ -132,6 +133,8 @@ export default function HeroScene({ titleFontClassName }: { titleFontClassName: 
   }, [loading]);
 
   useEffect(() => {
+    if (!showLoader) return;
+
     const minimum = window.setTimeout(() => setMinimumElapsed(true), minimumLoaderDuration);
     const timeout = window.setTimeout(() => setTimedOut(true), maximumLoaderDuration - loaderCompletionDuration);
 
