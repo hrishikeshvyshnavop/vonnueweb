@@ -140,7 +140,7 @@ export default function HeroScene() {
           holdTime={200}
           fadeDuration={650}
           fillOpacity={0.035}
-          gridOpacity={0.065}
+          gridOpacity={0.025}
           maxOpacity={0.22}
           spotlight={0.22}
           intro={false}
