@@ -53,7 +53,7 @@ export default async function WeatherWidget() {
       href="https://open-meteo.com/"
       title="Kalpetta, Wayanad · Open-Meteo and CAMS"
       aria-label={`${readings} in Kalpetta, Wayanad. Data from Open-Meteo and CAMS.`}
-      className="absolute bottom-4 left-4 text-lg font-medium text-white tabular-nums hover:underline sm:bottom-6 sm:left-6"
+      className="tabular-nums hover:underline"
     >
       {readings}
     </a>

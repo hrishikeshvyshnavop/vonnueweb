@@ -28,9 +28,12 @@ export default function Home() {
           Advisory, design and engineering for startups and enterprises.
         </p>
       </section>
-      <Suspense fallback={null}>
-        <WeatherWidget />
-      </Suspense>
+      <div className="absolute inset-x-4 bottom-4 flex items-baseline gap-3 font-mono text-xs font-medium text-white sm:inset-x-6 sm:bottom-6 sm:text-sm">
+        <Suspense fallback={null}>
+          <WeatherWidget />
+        </Suspense>
+        <p className="ml-auto text-right uppercase">Wayanad, Kerala</p>
+      </div>
     </main>
   );
 }
