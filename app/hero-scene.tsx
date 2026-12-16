@@ -23,7 +23,7 @@ export default function HeroScene() {
     <>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <Image
-          src="/vonnue-forest-hero.png"
+          src="/vonnue-meadow-hero.png"
           alt=""
           fill
           preload
@@ -61,7 +61,7 @@ export default function HeroScene() {
             <p className="text-sm font-medium text-[#d9e6ae]">Wayanad, Kerala</p>
             <p className="mt-2 text-3xl font-semibold tracking-tight">Air Quality Index</p>
             <div aria-hidden="true" className="mx-auto my-5 h-1.5 w-44 rounded-full bg-linear-to-r from-[#83b67a] via-[#e6c879] to-[#cc806c] motion-safe:animate-pulse" />
-            <p className="text-sm text-white/85">Loading forest scene…</p>
+            <p className="text-sm text-white/85">Loading scene…</p>
           </div>
         </div>
       )}
