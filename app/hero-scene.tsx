@@ -1,15 +1,85 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const showLoader = false;
 
 export default function HeroScene() {
+  const sceneRef = useRef<HTMLDivElement>(null);
   const [heroReady, setHeroReady] = useState(false);
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const loading = showLoader && !timedOut && !(heroReady && minimumElapsed);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const hero = scene?.parentElement;
+    if (!scene || !hero) return;
+
+    const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+    let frame = 0;
+    let previousTime = 0;
+    let x = 0;
+    let y = 0;
+    let targetX = 0;
+    let targetY = 0;
+
+    const animate = (time: number) => {
+      const blend = 1 - Math.exp(-(previousTime ? time - previousTime : 16) / 140);
+      previousTime = time;
+      const settled = Math.abs(targetX - x) < 0.05 && Math.abs(targetY - y) < 0.05;
+
+      x = settled ? targetX : x + (targetX - x) * blend;
+      y = settled ? targetY : y + (targetY - y) * blend;
+      scene.style.setProperty("--hero-x", `${x}px`);
+      scene.style.setProperty("--hero-y", `${y}px`);
+
+      frame = settled ? 0 : window.requestAnimationFrame(animate);
+    };
+
+    const aim = (nextX: number, nextY: number) => {
+      targetX = nextX;
+      targetY = nextY;
+      if (frame) return;
+
+      previousTime = 0;
+      frame = window.requestAnimationFrame(animate);
+    };
+
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || !motion.matches) return;
+      const bounds = hero.getBoundingClientRect();
+      aim(
+        (0.5 - (event.clientX - bounds.left) / bounds.width) * 24,
+        (0.5 - (event.clientY - bounds.top) / bounds.height) * 24,
+      );
+    };
+
+    const recenter = () => {
+      if (motion.matches) aim(0, 0);
+    };
+
+    const reset = () => {
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+      x = 0;
+      y = 0;
+      scene.style.removeProperty("--hero-x");
+      scene.style.removeProperty("--hero-y");
+    };
+
+    hero.addEventListener("pointermove", move);
+    hero.addEventListener("pointerleave", recenter);
+    motion.addEventListener("change", reset);
+
+    return () => {
+      hero.removeEventListener("pointermove", move);
+      hero.removeEventListener("pointerleave", recenter);
+      motion.removeEventListener("change", reset);
+      reset();
+    };
+  }, []);
 
   useEffect(() => {
     if (!showLoader) return;
@@ -25,17 +95,19 @@ export default function HeroScene() {
 
   return (
     <>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <Image
-          src="/vonnue-misty-forest-hero.png"
-          alt=""
-          fill
-          preload
-          sizes="100vw"
-          className="object-cover object-[51%_center]"
-          onLoad={showLoader ? () => setHeroReady(true) : undefined}
-          onError={showLoader ? () => setHeroReady(true) : undefined}
-        />
+      <div ref={sceneRef} aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <div className="absolute inset-0 motion-safe:-inset-3.5 motion-safe:[translate:var(--hero-x,0px)_var(--hero-y,0px)]">
+          <Image
+            src="/vonnue-misty-forest-hero.png"
+            alt=""
+            fill
+            preload
+            sizes="100vw"
+            className="object-cover object-[51%_center]"
+            onLoad={showLoader ? () => setHeroReady(true) : undefined}
+            onError={showLoader ? () => setHeroReady(true) : undefined}
+          />
+        </div>
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#0b130b70,transparent_28%,#0b130b80_50%,transparent_78%,#0b130ba6)]" />
       </div>
 

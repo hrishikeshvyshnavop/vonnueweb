@@ -1,6 +1,4 @@
-import Image from "next/image";
 import { Poppins } from "next/font/google";
-import Link from "next/link";
 import HeroScene from "./hero-scene";
 
 const poppins = Poppins({
@@ -9,41 +7,10 @@ const poppins = Poppins({
   display: "swap",
 });
 
-const navigation = [
-  { label: "Services", href: "https://vonnue.com/service/our-approach" },
-  { label: "Our Work", href: "https://vonnue.com/case-studies" },
-  { label: "About", href: "https://vonnue.com/about" },
-  { label: "Careers", href: "https://vonnue.com/career" },
-];
-
 export default function Home() {
   return (
     <main className="relative isolate flex min-h-svh flex-col bg-[#10190f] font-sans text-[#faf5e8]">
       <HeroScene />
-
-      <header className={`${poppins.className} mx-[4vw] mt-4 grid grid-cols-[1fr_auto] items-center rounded-lg border border-white/20 bg-[#172014]/55 p-1.5 text-sm font-medium text-white backdrop-blur-xl md:grid-cols-[1fr_auto_1fr]`}>
-        <Link href="/" className="ml-3 w-fit md:ml-5">
-          <Image
-            src="/vonnue-logo.svg"
-            alt="Vonnue"
-            width={418}
-            height={68}
-            className="h-5 w-auto md:h-7"
-          />
-        </Link>
-        <nav aria-label="Main navigation" className="order-last col-span-2 flex flex-wrap items-center justify-center gap-y-1 border-t border-white/15 py-1 md:order-none md:col-span-1 md:border-0 md:p-0">
-          {navigation.map(({ label, href }) => (
-            <div key={label} className="border-white/20 px-2.5 [&+div]:border-l md:px-5">
-              <a href={href} className="block py-2 transition-colors hover:text-[#d9e6ae]">
-                {label}
-              </a>
-            </div>
-          ))}
-        </nav>
-        <a href="https://vonnue.com/contact" className="mb-1.5 justify-self-end rounded-md bg-[#11190f] px-4 py-2.5 transition-colors hover:bg-[#263523] md:mb-0 md:px-6 md:py-3">
-          Let’s talk
-        </a>
-      </header>
 
       <section
         aria-labelledby="hero-title"
