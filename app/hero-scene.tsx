@@ -3,13 +3,17 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
+const showLoader = false;
+
 export default function HeroScene() {
   const [heroReady, setHeroReady] = useState(false);
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
-  const loading = !timedOut && !(heroReady && minimumElapsed);
+  const loading = showLoader && !timedOut && !(heroReady && minimumElapsed);
 
   useEffect(() => {
+    if (!showLoader) return;
+
     const minimum = window.setTimeout(() => setMinimumElapsed(true), 1000);
     const timeout = window.setTimeout(() => setTimedOut(true), 5000);
 
@@ -29,8 +33,8 @@ export default function HeroScene() {
           preload
           sizes="100vw"
           className="object-cover object-[51%_center]"
-          onLoad={() => setHeroReady(true)}
-          onError={() => setHeroReady(true)}
+          onLoad={showLoader ? () => setHeroReady(true) : undefined}
+          onError={showLoader ? () => setHeroReady(true) : undefined}
         />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#0b130b70,transparent_28%,#0b130b80_50%,transparent_78%,#0b130ba6)]" />
       </div>
