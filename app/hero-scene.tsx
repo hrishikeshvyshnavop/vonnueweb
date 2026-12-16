@@ -19,6 +19,7 @@ export default function HeroScene() {
 
     const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
     let frame = 0;
+    let idleTimer = 0;
     let previousTime = 0;
     let x = 0;
     let y = 0;
@@ -47,8 +48,17 @@ export default function HeroScene() {
       frame = window.requestAnimationFrame(animate);
     };
 
+    const resumeDrift = () => {
+      window.clearTimeout(idleTimer);
+      scene.style.removeProperty("--hero-drift-state");
+    };
+
     const move = (event: PointerEvent) => {
       if (event.pointerType !== "mouse" || !motion.matches) return;
+      scene.style.setProperty("--hero-drift-state", "paused");
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(resumeDrift, 1200);
+
       const bounds = hero.getBoundingClientRect();
       aim(
         (0.5 - (event.clientX - bounds.left) / bounds.width) * 24,
@@ -57,10 +67,12 @@ export default function HeroScene() {
     };
 
     const recenter = () => {
+      resumeDrift();
       if (motion.matches) aim(0, 0);
     };
 
     const reset = () => {
+      resumeDrift();
       window.cancelAnimationFrame(frame);
       frame = 0;
       x = 0;
@@ -96,14 +108,14 @@ export default function HeroScene() {
   return (
     <>
       <div ref={sceneRef} aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute inset-0 motion-safe:-inset-3.5 motion-safe:[translate:var(--hero-x,0px)_var(--hero-y,0px)]">
+        <div className="absolute inset-0 motion-safe:-inset-5 motion-safe:[translate:var(--hero-x,0px)_var(--hero-y,0px)]">
           <Image
             src="/vonnue-misty-forest-hero.png"
             alt=""
             fill
             preload
             sizes="100vw"
-            className="object-cover object-[51%_center]"
+            className="object-cover object-[51%_center] motion-safe:animate-[hero-idle-drift_12s_ease-in-out_infinite_alternate] motion-safe:[animation-play-state:var(--hero-drift-state,running)]"
             onLoad={showLoader ? () => setHeroReady(true) : undefined}
             onError={showLoader ? () => setHeroReady(true) : undefined}
           />
