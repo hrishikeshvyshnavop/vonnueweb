@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
 const showLoader = false;
+const maxParallaxSpeed = 40; // CSS pixels per second
 
 export default function HeroScene() {
   const sceneRef = useRef<HTMLDivElement>(null);
@@ -27,12 +28,17 @@ export default function HeroScene() {
     let targetY = 0;
 
     const animate = (time: number) => {
-      const blend = 1 - Math.exp(-(previousTime ? time - previousTime : 16) / 140);
+      const elapsed = previousTime ? Math.min(time - previousTime, 32) : 16;
       previousTime = time;
-      const settled = Math.abs(targetX - x) < 0.05 && Math.abs(targetY - y) < 0.05;
+      const deltaX = targetX - x;
+      const deltaY = targetY - y;
+      const distance = Math.hypot(deltaX, deltaY);
+      const maxStep = maxParallaxSpeed * elapsed / 1000;
+      const settled = distance <= Math.min(0.05, maxStep);
+      const blend = settled ? 1 : Math.min(1 - Math.exp(-elapsed / 140), maxStep / distance);
 
-      x = settled ? targetX : x + (targetX - x) * blend;
-      y = settled ? targetY : y + (targetY - y) * blend;
+      x += deltaX * blend;
+      y += deltaY * blend;
       scene.style.setProperty("--hero-x", `${x}px`);
       scene.style.setProperty("--hero-y", `${y}px`);
 
