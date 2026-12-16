@@ -1,6 +1,7 @@
 import { Poppins } from "next/font/google";
 import { Suspense } from "react";
 import BlurText from "./BlurText";
+import DecryptedText from "./DecryptedText";
 import HeroScene from "./hero-scene";
 import WeatherWidget from "./weather-widget";
 
@@ -37,7 +38,15 @@ export default function Home() {
         <Suspense fallback={null}>
           <WeatherWidget />
         </Suspense>
-        <p className="ml-auto text-right uppercase">Wayanad, Kerala</p>
+        <p className="ml-auto text-right">
+          <DecryptedText
+            text="WAYANAD, KERALA"
+            animateOn="inViewHover"
+            sequential
+            speed={40}
+            characters="ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%&*+"
+          />
+        </p>
       </div>
     </main>
   );

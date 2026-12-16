@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import FadeContent from "./FadeContent";
 
 const showLoader = false;
 const maxParallaxSpeed = 40; // CSS pixels per second
@@ -115,16 +116,18 @@ export default function HeroScene() {
     <>
       <div ref={sceneRef} aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute inset-0 motion-safe:-inset-5 motion-safe:[translate:var(--hero-x,0px)_var(--hero-y,0px)]">
-          <Image
-            src="/vonnue-misty-forest-hero.png"
-            alt=""
-            fill
-            preload
-            sizes="100vw"
-            className="object-cover object-[51%_center] motion-safe:animate-[hero-idle-drift_12s_ease-in-out_infinite_alternate] motion-safe:[animation-play-state:var(--hero-drift-state,running)]"
-            onLoad={showLoader ? () => setHeroReady(true) : undefined}
-            onError={showLoader ? () => setHeroReady(true) : undefined}
-          />
+          <FadeContent effect="mist" trigger="mount" duration={1.8} ready={heroReady} className="absolute inset-0">
+            <Image
+              src="/vonnue-misty-forest-hero.png"
+              alt=""
+              fill
+              preload
+              sizes="100vw"
+              className="object-cover object-[51%_center] motion-safe:animate-[hero-idle-drift_12s_ease-in-out_infinite_alternate] motion-safe:[animation-play-state:var(--hero-drift-state,running)]"
+              onLoad={() => setHeroReady(true)}
+              onError={() => setHeroReady(true)}
+            />
+          </FadeContent>
         </div>
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#0b130b70,transparent_28%,#0b130b80_50%,transparent_78%,#0b130ba6)]" />
       </div>

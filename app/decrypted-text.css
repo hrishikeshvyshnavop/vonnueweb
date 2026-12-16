@@ -1,0 +1,38 @@
+.decrypted-text {
+  display: inline-block;
+  white-space: pre-wrap;
+}
+
+.decrypted-text__word {
+  white-space: nowrap;
+}
+
+.decrypted-text__cell {
+  position: relative;
+  display: inline-block;
+}
+
+.decrypted-text__ghost {
+  visibility: hidden;
+}
+
+.decrypted-text__glyph {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  transition: color 220ms ease-out;
+}
+
+.decrypted-text__still {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .decrypted-text__animation {
+    display: none;
+  }
+
+  .decrypted-text__still {
+    display: inline;
+  }
+}

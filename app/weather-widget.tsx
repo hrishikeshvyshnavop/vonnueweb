@@ -1,5 +1,7 @@
 ﻿import { connection } from "next/server";
 
+import DecryptedText from "./DecryptedText";
+
 async function getReading(
   field: "temperature_2m" | "us_aqi",
   apiKey: string | undefined,
@@ -49,13 +51,17 @@ export default async function WeatherWidget() {
   ].filter(Boolean).join(" · ");
 
   return (
-    <a
-      href="https://open-meteo.com/"
+    <span
       title="Kalpetta, Wayanad · Open-Meteo and CAMS"
-      aria-label={`${readings} in Kalpetta, Wayanad. Data from Open-Meteo and CAMS.`}
-      className="tabular-nums hover:underline"
+      className="tabular-nums"
     >
-      {readings}
-    </a>
+      <DecryptedText
+        text={readings}
+        animateOn="inViewHover"
+        sequential
+        speed={40}
+        characters="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%&*+"
+      />
+    </span>
   );
 }
