@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { Poppins } from "next/font/google";
 import Link from "next/link";
+import HeroScene from "./hero-scene";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -18,20 +19,7 @@ const navigation = [
 export default function Home() {
   return (
     <main className="relative isolate flex min-h-svh flex-col bg-[#10190f] font-sans text-[#faf5e8]">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10"
-      >
-        <Image
-          src="/vonnue-forest-hero.png"
-          alt=""
-          fill
-          preload
-          sizes="100vw"
-          className="object-cover object-[51%_center]"
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,#0b130b70,transparent_28%,#0b130b80_50%,transparent_78%,#0b130ba6)]" />
-      </div>
+      <HeroScene />
 
       <header className={`${poppins.className} mx-[4vw] mt-4 grid grid-cols-[1fr_auto] items-center rounded-lg border border-white/20 bg-[#172014]/55 p-1.5 text-sm font-medium text-white backdrop-blur-xl md:grid-cols-[1fr_auto_1fr]`}>
         <Link href="/" className="ml-3 w-fit md:ml-5">
