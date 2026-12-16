@@ -1,10 +1,23 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function HeroScene() {
-  const [loading, setLoading] = useState(true);
+  const [heroReady, setHeroReady] = useState(false);
+  const [minimumElapsed, setMinimumElapsed] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const loading = !timedOut && !(heroReady && minimumElapsed);
+
+  useEffect(() => {
+    const minimum = window.setTimeout(() => setMinimumElapsed(true), 1000);
+    const timeout = window.setTimeout(() => setTimedOut(true), 5000);
+
+    return () => {
+      window.clearTimeout(minimum);
+      window.clearTimeout(timeout);
+    };
+  }, []);
 
   return (
     <>
@@ -16,21 +29,39 @@ export default function HeroScene() {
           preload
           sizes="100vw"
           className="object-cover object-[51%_center]"
-          onLoad={() => setLoading(false)}
-          onError={() => setLoading(false)}
+          onLoad={() => setHeroReady(true)}
+          onError={() => setHeroReady(true)}
         />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#0b130b70,transparent_28%,#0b130b80_50%,transparent_78%,#0b130ba6)]" />
       </div>
 
       {loading && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-6 z-10 flex justify-center px-4 [@media(scripting:none)]:hidden">
-          <div role="status" className="w-full max-w-64 rounded-lg border border-white/20 bg-[#10190f]/90 px-4 py-3 text-left text-white backdrop-blur">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium">Air Quality Index</span>
-              <span className="text-[#d9e6ae]">Wayanad</span>
-            </div>
-            <div aria-hidden="true" className="my-2.5 h-1.5 rounded-full bg-linear-to-r from-[#83b67a] via-[#e6c879] to-[#cc806c] motion-safe:animate-pulse" />
-            <p className="text-xs text-white/75">Loading forest scene…</p>
+        <div className="fixed inset-0 z-50 isolate grid place-items-center overflow-hidden bg-[#10190f] p-6 [@media(scripting:none)]:hidden">
+          <div aria-hidden="true" className="absolute inset-0 -z-10">
+            <Image
+              src="/vonnue-loader-poster.jpg"
+              alt=""
+              fill
+              unoptimized
+              loading="eager"
+              className="object-cover"
+            />
+            <video
+              autoPlay
+              muted
+              playsInline
+              loop
+              poster="/vonnue-loader-poster.jpg"
+              src="/vonnue-loader.mp4"
+              className="absolute inset-0 size-full object-cover motion-reduce:hidden"
+            />
+            <div className="absolute inset-0 bg-[#0b130b]/60" />
+          </div>
+          <div role="status" className="w-full max-w-xs text-center text-white">
+            <p className="text-sm font-medium text-[#d9e6ae]">Wayanad, Kerala</p>
+            <p className="mt-2 text-3xl font-semibold tracking-tight">Air Quality Index</p>
+            <div aria-hidden="true" className="mx-auto my-5 h-1.5 w-44 rounded-full bg-linear-to-r from-[#83b67a] via-[#e6c879] to-[#cc806c] motion-safe:animate-pulse" />
+            <p className="text-sm text-white/85">Loading forest scene…</p>
           </div>
         </div>
       )}
