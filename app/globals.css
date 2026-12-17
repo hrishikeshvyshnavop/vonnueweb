@@ -12,6 +12,25 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/*
+  Fluid type scale. Every size grows in a straight line with the screen width,
+  from its smallest at a 360px-wide screen to its largest at 1440px, and holds
+  steady outside that range. The rem part keeps browser zoom working.
+  Each token becomes a Tailwind class (text-label, text-body, ...) and a CSS
+  variable (var(--text-label), ...).
+*/
+@theme static {
+  --text-label: clamp(0.7rem, 0.667rem + 0.148vw, 0.8rem);
+  --text-eyebrow: clamp(0.75rem, 0.708rem + 0.185vw, 0.875rem);
+  --text-eyebrow--line-height: 1.4;
+  --text-body: clamp(1rem, 0.958rem + 0.185vw, 1.125rem);
+  --text-intro: clamp(1.5rem, 0.917rem + 2.593vw, 3.25rem);
+  /* Also capped by height: on short, wide screens the caption must stay in the bottom of the
+     screen, clear of the space station in the opening frame (about 43–58% down). */
+  --text-heading: clamp(1.75rem, min(1.467rem + 2.37vw, 5.6svh), 3.6rem);
+  --text-display: clamp(2.75rem, 1.333rem + 6.296vw, 7rem);
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
@@ -158,7 +177,7 @@ body {
 }
 
 .story-progress__label {
-  font-size: 0.7rem;
+  font-size: var(--text-label);
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;

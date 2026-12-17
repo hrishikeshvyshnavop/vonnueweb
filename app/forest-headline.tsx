@@ -30,13 +30,13 @@ export default function ForestHeadline() {
       <h1
         ref={heading}
         id="hero-title"
-        className="text-[clamp(2.75rem,7vw,7rem)] leading-[1.02] font-semibold tracking-[-0.055em]"
+        className="text-display leading-[1.02] font-semibold tracking-[-0.055em]"
       >
         <span className="forest-headline__line block" style={{ "--line": 0 } as React.CSSProperties}>We build</span>
         <span className="forest-headline__line block" style={{ "--line": 1 } as React.CSSProperties}>what lasts</span>
       </h1>
       <p
-        className="forest-headline__line mx-auto mt-5 max-w-md text-base leading-relaxed text-[#f1ebdc] sm:text-lg"
+        className="forest-headline__line mx-auto mt-5 max-w-md text-body leading-relaxed text-[#f1ebdc]"
         style={{ "--line": 2 } as React.CSSProperties}
       >
         {description}

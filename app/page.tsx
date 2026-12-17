@@ -24,7 +24,7 @@ function JourneyCopy() {
       >
         <ForestHeadline />
       </section>
-      <div className="forest-journey__details absolute inset-x-4 bottom-4 flex items-baseline gap-3 font-mono text-xs font-medium text-white sm:inset-x-6 sm:bottom-6 sm:text-sm">
+      <div className="forest-journey__details absolute inset-x-4 bottom-4 flex items-baseline gap-3 font-mono text-eyebrow font-medium text-white sm:inset-x-6 sm:bottom-6">
         <Suspense fallback={null}>
           <WeatherWidget />
         </Suspense>

@@ -161,10 +161,10 @@ export default function StoryCaptions({ fontClassName }: { fontClassName: string
           className="story-caption invisible opacity-0 absolute inset-x-0 bottom-[8svh] mx-auto max-w-[44rem] px-5 text-center text-[#faf5e8]"
         >
           {eyebrow && (
-            <p className="mb-3 font-mono text-xs tracking-[0.18em] text-[#cfd8b4] uppercase sm:text-sm">{eyebrow}</p>
+            <p className="mb-3 font-mono text-eyebrow tracking-[0.18em] text-[#cfd8b4] uppercase">{eyebrow}</p>
           )}
-          <h2 className="mx-auto max-w-[38rem] text-balance text-[clamp(2rem,4.4vw,3.6rem)] leading-[1.04] font-semibold tracking-[-0.04em]">{title}</h2>
-          {body && <p className="mx-auto mt-4 max-w-md text-balance text-base leading-relaxed text-[#ebe5d3] sm:text-lg">{body}</p>}
+          <h2 className="mx-auto max-w-[38rem] text-balance text-heading leading-[1.04] font-semibold tracking-[-0.04em]">{title}</h2>
+          {body && <p className="mx-auto mt-4 max-w-md text-balance text-body leading-relaxed text-[#ebe5d3]">{body}</p>}
         </section>
       ))}
     </div>
