@@ -25,21 +25,222 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
-@keyframes hero-idle-drift {
-  from { transform: translate3d(-4px, 2px, 0); }
-  to { transform: translate3d(4px, -3px, 0); }
+.forest-journey__scene {
+  background: radial-gradient(ellipse at 54% 39%, #263528, #101a14 42%, #070d09 76%, #050805);
 }
 
-@keyframes hero-zoom {
-  from { scale: 1; }
-  to { scale: 1.08; }
+.forest-journey__scene::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: radial-gradient(ellipse at 53% 45%, transparent 32%, #040704a6 100%),
+    linear-gradient(0deg, #040704df, transparent 25%),
+    linear-gradient(90deg, #050a06ae, transparent 57%);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .hero-image-motion {
-    animation:
-      hero-idle-drift 12s ease-in-out infinite alternate,
-      hero-zoom 9s ease-in-out infinite alternate;
-    animation-play-state: var(--hero-drift-state, running), running;
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .forest-journey {
+    min-height: 1943svh;
+  }
+
+  .forest-journey__viewport {
+    position: sticky;
+    top: 0;
+    --forest-progress: 0;
+    --forest-copy-opacity: clamp(0, calc(1 - var(--forest-progress) * 5), 1);
+  }
+
+  .forest-journey__copy {
+    opacity: var(--forest-copy-opacity);
+    translate: 0 calc(var(--forest-progress) * -24px);
+  }
+
+  .forest-journey__details {
+    opacity: var(--forest-copy-opacity);
+  }
+
+  .forest-journey__viewport:not([data-forest-arrived]) :is(.forest-journey__copy, .forest-journey__details) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  /* The forest headline eases in line by line when the forest arrives, and back out. */
+  .forest-headline__line {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(0.35em);
+    transition:
+      opacity 0.9s cubic-bezier(0.25, 0.7, 0.3, 1),
+      filter 1.1s cubic-bezier(0.25, 0.7, 0.3, 1),
+      transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: calc(var(--line, 0) * 140ms);
+    will-change: opacity, filter, transform;
+  }
+
+  .forest-headline[data-arrived] .forest-headline__line {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+
+  .forest-journey__details {
+    transition: opacity 0.8s ease;
+  }
+}
+
+/* The story progress rail waits for the intro, then eases in. */
+.site-chrome {
+  transition: opacity 1s ease 0.6s, visibility 0s 0s;
+}
+
+.forest-journey__viewport[data-opened] .site-chrome {
+  visibility: visible !important;
+}
+
+/* Hidden until the opening has finished, including the moment after a reload before scripts run. */
+.forest-journey__viewport:not([data-opened]) .site-chrome {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+.story-progress {
+  --story-fill: 0;
+  position: fixed;
+  z-index: 40;
+  top: 50%;
+  right: 1.75rem;
+  height: min(46svh, 22rem);
+  width: 0.75rem;
+  translate: 0 -50%;
+}
+
+.story-progress__track {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  translate: -50% 0;
+  background: rgb(240 235 216 / 0.16);
+}
+
+.story-progress__fill {
+  height: 100%;
+  background: #e6e0c8;
+  transform-origin: top;
+  scale: 1 var(--story-fill);
+}
+
+.story-progress__chapters {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-progress__chapters li {
+  position: absolute;
+  top: calc(var(--chapter-at) * 100%);
+  right: 0;
+  translate: 0 -50%;
+}
+
+.story-progress__chapter {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3rem 0;
+  border: 0;
+  background: none;
+  color: #f0ebd8;
+  cursor: pointer;
+}
+
+.story-progress__label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0.35rem 0;
+  transition: opacity 0.35s ease, translate 0.35s ease;
+}
+
+.story-progress__dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.15rem;
+  border: 1px solid rgb(240 235 216 / 0.55);
+  border-radius: 50%;
+  background: #0d160e;
+  transition: background-color 0.35s ease, border-color 0.35s ease, scale 0.35s ease;
+}
+
+.story-progress__chapter[data-state="past"] .story-progress__dot {
+  background: #e6e0c8;
+  border-color: #e6e0c8;
+}
+
+.story-progress__chapter[data-state="current"] .story-progress__dot {
+  background: #e6e0c8;
+  border-color: #e6e0c8;
+  scale: 1.45;
+}
+
+.story-progress__chapter[data-state="current"] .story-progress__label,
+.story-progress:hover .story-progress__label,
+.story-progress__chapter:focus-visible .story-progress__label {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.story-progress:hover .story-progress__chapter:not([data-state="current"]) .story-progress__label {
+  opacity: 0.6;
+}
+
+.story-progress__chapter:hover .story-progress__label {
+  opacity: 1 !important;
+}
+
+.story-progress__chapter:focus-visible {
+  outline: 2px solid #cfd8b4;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* On small screens the rail becomes a thin bar along the top edge. */
+@media (max-width: 639px) {
+  .story-progress {
+    top: 0;
+    right: 0;
+    left: 0;
+    width: auto;
+    height: 2px;
+    translate: none;
+  }
+
+  .story-progress__track {
+    inset: 0;
+    width: auto;
+    translate: none;
+  }
+
+  .story-progress__fill {
+    width: 100%;
+    transform-origin: left;
+    scale: var(--story-fill) 1;
+  }
+
+  .story-progress__chapters {
+    display: none;
+  }
+}
+
+/* Without the scroll story (reduced motion) there is no journey to track. */
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .story-progress {
+    display: none;
   }
 }

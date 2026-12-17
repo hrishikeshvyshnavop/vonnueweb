@@ -1,8 +1,10 @@
 import { Poppins } from "next/font/google";
 import { Suspense } from "react";
-import BlurText from "./BlurText";
 import DecryptedText from "./DecryptedText";
+import ForestHeadline from "./forest-headline";
 import HeroScene from "./hero-scene";
+import StoryCaptions from "./story-captions";
+import StoryProgress from "./story-progress";
 import WeatherWidget from "./weather-widget";
 
 const poppins = Poppins({
@@ -11,30 +13,18 @@ const poppins = Poppins({
   display: "swap",
 });
 
-export default function Home() {
-  return (
-    <main className="relative isolate flex min-h-svh flex-col bg-[#10190f] font-sans text-[#faf5e8]">
-      <HeroScene titleFontClassName={poppins.className} />
+const showJourneyCopy = true;
 
+function JourneyCopy() {
+  return (
+    <>
       <section
         aria-labelledby="hero-title"
-        className={`${poppins.className} flex flex-1 flex-col items-center justify-center px-5 py-16 text-center`}
+        className={`${poppins.className} forest-journey__copy flex flex-1 flex-col items-center justify-end px-5 pt-10 pb-20 text-center sm:pb-24`}
       >
-        <BlurText
-          as="h1"
-          id="hero-title"
-          text="Build what comes next."
-          trigger="load"
-          delay={110}
-          distance={16}
-          blur={8}
-          className="max-w-[15ch] justify-center text-[clamp(2.75rem,7vw,7rem)] leading-[1.02] font-semibold tracking-[-0.055em]"
-        />
-        <p className="mt-5 max-w-md text-base leading-relaxed text-[#f1ebdc] sm:text-lg">
-          Advisory, design and engineering for startups and enterprises.
-        </p>
+        <ForestHeadline />
       </section>
-      <div className="absolute inset-x-4 bottom-4 flex items-baseline gap-3 font-mono text-xs font-medium text-white sm:inset-x-6 sm:bottom-6 sm:text-sm">
+      <div className="forest-journey__details absolute inset-x-4 bottom-4 flex items-baseline gap-3 font-mono text-xs font-medium text-white sm:inset-x-6 sm:bottom-6 sm:text-sm">
         <Suspense fallback={null}>
           <WeatherWidget />
         </Suspense>
@@ -47,6 +37,23 @@ export default function Home() {
             characters="ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%&*+"
           />
         </p>
+      </div>
+    </>
+  );
+}
+
+export default function Home() {
+  return (
+    <main className="forest-journey bg-[#10190f] font-sans text-[#faf5e8]">
+      <div className="forest-journey__viewport relative isolate flex min-h-svh flex-col">
+        <HeroScene titleFontClassName={poppins.className} showIntroText={showJourneyCopy} />
+        <p className="sr-only">
+          Kerala © DataMeet · CC BY 2.5 IN<br />
+          Wayanad © geoBoundaries contributors · ODbL 1.0
+        </p>
+        {showJourneyCopy && <JourneyCopy />}
+        {showJourneyCopy && <StoryCaptions fontClassName={poppins.className} />}
+        <StoryProgress fontClassName={poppins.className} />
       </div>
     </main>
   );
