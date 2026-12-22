@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { storyTime, walkAt } from "./story-timeline";
+import { storyTime } from "./story-timeline";
 
-type Measure = "progress" | "walk" | "river";
+type Measure = "progress" | "walk" | "river" | "outro";
 
 type Beat = {
   measure: Measure;
@@ -14,30 +14,9 @@ type Beat = {
 };
 
 // Each caption is tied to a stretch of the journey, measured the way the scene measures it:
-// `progress` for space and the descent, `walk` on the ground, `river` for the drone flight.
+// `walk` on the ground, `river` for the drone flight, `outro` for the closing flight to space.
 // The growth stages follow the story in VONNUE_FROM_SEED_TO_CANOPY.md.
 const beats: Beat[] = [
-  {
-    measure: "progress",
-    range: [0.03, 0.1],
-    eyebrow: "Vonnue",
-    title: "A technology partner for startups and enterprises.",
-    body: "Advisory, design and engineering, from the first idea to the systems people rely on every day.",
-  },
-  {
-    measure: "progress",
-    range: [0.1, 0.17],
-    eyebrow: "11.61° N, 76.08° E",
-    title: "Rooted in Wayanad, Kerala.",
-    body: "Our headquarters sits in the forests of the Western Ghats and runs entirely on solar power.",
-  },
-  {
-    measure: "progress",
-    range: [0.2, 0.34],
-    eyebrow: "From Wayanad to the world",
-    title: "Building for clients across Europe, Asia and the Americas.",
-    body: "With offices in Singapore, Luxembourg and the United States.",
-  },
   {
     measure: "river",
     range: [0.06, 0.94],
@@ -93,9 +72,31 @@ const beats: Beat[] = [
     title: "The canopy keeps growing.",
     body: "Monitor the product, learn from users, and keep improving it as their needs change.",
   },
+  // The outro: up out of the canopy, over Wayanad, out to the globe, past the station and away.
   {
-    measure: "walk",
-    range: [0.962, 1.08],
+    measure: "outro",
+    range: [0.02, 0.27],
+    eyebrow: "11.61° N, 76.08° E",
+    title: "Rooted in Wayanad, Kerala.",
+    body: "Our headquarters sits in the forests of the Western Ghats and runs entirely on solar power.",
+  },
+  {
+    measure: "outro",
+    range: [0.29, 0.52],
+    eyebrow: "From Wayanad to the world",
+    title: "Building for clients across Europe, Asia and the Americas.",
+    body: "With offices in Singapore, Luxembourg and the United States.",
+  },
+  {
+    measure: "outro",
+    range: [0.6, 0.8],
+    eyebrow: "Vonnue",
+    title: "A technology partner for startups and enterprises.",
+    body: "Advisory, design and engineering, from the first idea to the systems people rely on every day.",
+  },
+  {
+    measure: "outro",
+    range: [0.8, 1.08],
     title: "Let’s grow something that lasts.",
     body: "Tell us what you want to build, change or improve.",
   },
@@ -134,8 +135,7 @@ export default function StoryCaptions({ fontClassName }: { fontClassName: string
     // update, and with reduced motion, where the scene holds still and sends no updates.
     const fromScroll = () => {
       const box = journey.getBoundingClientRect();
-      const { progress, river } = storyTime(-box.top / Math.max(1, box.height - window.innerHeight));
-      show({ progress, river, walk: walkAt(progress) });
+      show(storyTime(-box.top / Math.max(1, box.height - window.innerHeight)));
     };
     const onScroll = () => { if (reduced.matches) fromScroll(); };
     const onStory = (event: Event) => {

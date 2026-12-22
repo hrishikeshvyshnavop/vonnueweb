@@ -1,24 +1,23 @@
 import { gsap } from "gsap";
-import { storyTime, walkAt } from "./story-timeline";
+import { storyTime } from "./story-timeline";
 
-type Measure = "progress" | "walk" | "river";
+type Measure = "walk" | "river" | "outro";
 
 /** The journey's chapters, each starting where the scene reaches that part of the story. */
 export const chapters: { label: string; measure: Measure; value: number }[] = [
-  { label: "Space", measure: "progress", value: 0 },
-  { label: "Wayanad", measure: "progress", value: 0.1 },
-  { label: "Forest", measure: "walk", value: 0.005 },
+  { label: "Forest", measure: "walk", value: 0 },
   { label: "River", measure: "river", value: 0.05 },
   { label: "Seed", measure: "walk", value: 0.3 },
   { label: "Growth", measure: "walk", value: 0.585 },
   { label: "Canopy", measure: "walk", value: 0.9 },
+  { label: "Wayanad", measure: "outro", value: 0.02 },
+  { label: "Space", measure: "outro", value: 0.29 },
 ];
 
 /** The scroll fraction (0–1 over the journey track) where the scene first reaches a value. */
 export function fractionAt(measure: Measure, value: number) {
   for (let fraction = 0; fraction <= 1; fraction += 0.0002) {
-    const { progress, river } = storyTime(fraction);
-    const reached = measure === "progress" ? progress : measure === "river" ? river : walkAt(progress);
+    const reached = storyTime(fraction)[measure];
     if (reached >= value) return fraction;
   }
   return 1;

@@ -59,7 +59,7 @@ body {
 
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .forest-journey {
-    min-height: 1943svh;
+    min-height: 2223svh; /* 1 + totalScreens in story-timeline.js, in screens of 100svh */
   }
 
   .forest-journey__viewport {

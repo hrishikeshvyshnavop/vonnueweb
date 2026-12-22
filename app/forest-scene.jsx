@@ -6,7 +6,7 @@ import { ScrollTrigger } from "gsap/dist/ScrollTrigger";
 import { CatmullRomCurve3, Color, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import { createForestPoints } from "./forest-points";
 import { sectionFacing, seedGround, seedSoilHeight } from "./forest-geometry";
-import { bankStart, descentEnd, startProgress, storyTime, walkAt } from "./story-timeline";
+import { bankStart, descentEnd, morphEnd, outroFlight, startProgress, storyTime } from "./story-timeline";
 import { earthCenterX, earthRadius, orbitalPoint, stationPosition, wayanad } from "./orbit-geometry";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -32,9 +32,8 @@ const targetPath = new CatmullRomCurve3([
 ]);
 const orbitEnd = 0.202;
 const morphStart = 0.174;
-const morphEnd = 0.264;
-// The Earth turns on its own while the journey rests at its opening frame; once scrolling starts
-// it eases the short way round to face India before the zoom.
+// In the outro the Earth turns back from India and, once the camera has pulled away past the
+// station, spins on its own.
 const spinEnd = startProgress + 0.003;
 const globeAligned = 0.095;
 const wayanadPosition = orbitalPoint(wayanad.latitude, wayanad.longitude, earthRadius + 0.05);
@@ -175,6 +174,8 @@ const groveTarget = new CatmullRomCurve3([
 
 const crownEye = new Vector3();
 const crownLook = new Vector3();
+const riseEye = new Vector3();
+const riseLook = new Vector3();
 
 function phase(progress, start, end) {
   const value = Math.min(1, Math.max(0, (progress - start) / (end - start)));
@@ -275,8 +276,8 @@ export default function ForestScene({ onReady, introComplete }) {
 
     function render() {
       if (contextLost || !width || !height) return;
-      const { progress, river } = storyTime(playhead.progress);
-      const walk = motion.matches ? walkAt(progress) : 1;
+      const { progress, river, walk: storyWalk, outro } = storyTime(playhead.progress);
+      const walk = motion.matches ? storyWalk : 1;
       const orbit = motion.matches && progress < orbitEnd;
       const uniforms = forest.uniforms;
       const fall = phase(walk, seedRelease, seedLands);
@@ -290,13 +291,15 @@ export default function ForestScene({ onReady, introComplete }) {
         const position = phase(progress, 0, 0.164);
         orbitalPath.getPoint(position, base);
         orbitalTarget.getPoint(position, target);
-        // Opening glide: after Enter the camera drifts in from deep space to the opening frame.
-        const arrival = 1 - (1 - Math.min(1, elapsed / 3.6)) ** 3;
-        if (arrival < 1) base.sub(target).multiplyScalar(1 + 1.9 * (1 - arrival)).add(target);
-      } else if (motion.matches && progress < descentEnd) {
-        const position = phase(progress, orbitEnd, descentEnd);
-        descent.getPoint(position, base);
-        descentTarget.getPoint(position, target);
+        // Closing pull: past the station the camera backs away from the Earth into deep space.
+        const pull = phase(outro, outroFlight, 1);
+        if (pull > 0) base.sub(target).multiplyScalar(1 + 1.9 * pull).add(target);
+      } else if (motion.matches && outro > 0) {
+        // Rising out of the grown canopy: from where the grove pullback ends to the top of the
+        // old descent, while the canopy dissolves into the map of Wayanad.
+        const rise = phase(progress, morphEnd, orbitEnd);
+        grovePath.getPointAt(1, base).lerp(descent.getPoint(0, riseEye), rise);
+        groveTarget.getPoint(1, target).lerp(descentTarget.getPoint(0, riseLook), rise);
       } else {
         // The trunk tip is needed first: the camera follows it up as the tree grows.
         uniforms.uGrowth.value = phase(walk, 0.672, 0.885) ** 2;
@@ -462,22 +465,21 @@ export default function ForestScene({ onReady, introComplete }) {
       pointerTarget = 0;
       forest.uniforms.uPointerStrength.value = 0;
       viewport.style.removeProperty("--forest-progress");
-      viewport.toggleAttribute("data-forest-arrived", !motion.matches);
+      // The journey opens in the forest, so it has arrived from the start.
+      viewport.dataset.forestArrived = "";
       delete viewport.dataset.orbit;
       if (motion.matches) {
-        if (window.scrollY === 0) viewport.dataset.orbit = "";
         scroll = gsap.to(playhead, {
           progress: 1,
           ease: "none",
           onUpdate: () => {
             if (!motion.matches) return;
-            const { progress, river } = storyTime(playhead.progress);
-            const walk = walkAt(progress);
+            const { progress, river, walk, outro } = storyTime(playhead.progress);
             viewport.toggleAttribute("data-orbit", progress < orbitEnd);
             viewport.style.setProperty("--forest-progress", String(walk));
-            viewport.toggleAttribute("data-forest-arrived", progress >= descentEnd);
+            viewport.toggleAttribute("data-forest-arrived", outro === 0);
             // The story captions follow the same smoothed playhead as the camera.
-            viewport.dispatchEvent(new CustomEvent("forest-story", { detail: { progress, walk, river } }));
+            viewport.dispatchEvent(new CustomEvent("forest-story", { detail: { progress, walk, river, outro } }));
           },
           scrollTrigger: { trigger: journey, start: "top top", end: "bottom bottom", scrub: 1.6 },
         });
