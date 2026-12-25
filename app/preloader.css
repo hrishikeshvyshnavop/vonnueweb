@@ -1,33 +1,69 @@
 .preloader[data-active] {
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse 60% 50% at 50% 50%, #081737, #000209 75%);
+  background: #000;
 }
 
 .preloader__mark {
   display: grid;
   justify-items: center;
-  gap: 1.75rem;
+  gap: 1.5rem;
+  margin-bottom: 22svh;
 }
 
-.preloader__mark img {
-  width: clamp(9rem, 7rem + 6vw, 14rem);
-  height: auto;
+/* The logo in rows of beads, like the forest, over a faint solid copy that keeps it readable. */
+.preloader__logo {
+  position: relative;
+  width: clamp(16rem, 11rem + 14vw, 30rem);
+  aspect-ratio: 418 / 68;
   animation: preloader-breathe 2.4s ease-in-out infinite;
 }
 
-.preloader__line {
-  width: clamp(9rem, 7rem + 6vw, 14rem);
-  height: 1px;
-  overflow: hidden;
-  background: rgb(119 166 240 / 0.2);
+.preloader__logo::before,
+.preloader__logo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, #8fe6f2, #a9c4ff);
+  mask: url("/vonnue-logo.svg") center / contain no-repeat;
 }
 
-.preloader__line > span {
+.preloader__logo::before {
+  opacity: 0.22;
+}
+
+.preloader__logo::after {
+  mask-image: url("/vonnue-logo.svg"), radial-gradient(circle, #000 1.25px, transparent 1.75px);
+  mask-size: contain, 4px 4px;
+  mask-repeat: no-repeat, repeat;
+  mask-composite: intersect;
+}
+
+.preloader__valley {
+  position: absolute;
+  inset: auto 0 0;
+  height: 42svh;
+  overflow: hidden;
+}
+
+.preloader__valley svg {
   display: block;
+  width: 100%;
   height: 100%;
-  background: #77a6f0;
-  transform-origin: left;
+}
+
+.preloader__valley > svg {
+  opacity: 0.2;
+}
+
+.preloader__valley > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.preloader__valley div {
+  height: 100%;
   transition: transform 0.4s cubic-bezier(0.2, 0.6, 0.3, 1);
   will-change: transform;
 }
@@ -38,7 +74,7 @@
   line-height: 1.5em;
   font-size: clamp(0.8rem, 0.72rem + 0.3vw, 1rem);
   letter-spacing: 0.08em;
-  color: #cfe0ff;
+  color: #a5e4ee;
 }
 
 .preloader__window {
@@ -60,7 +96,7 @@
 }
 
 .preloader[data-leaving] {
-  animation: preloader-leave 1.1s ease-in-out 0.35s both;
+  animation: preloader-leave 0.4s linear 0.4s both;
 }
 
 @keyframes preloader-breathe {
@@ -72,7 +108,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .preloader__mark img { animation: none; }
+  .preloader__logo { animation: none; }
   .preloader[data-leaving] { animation-duration: 1ms; animation-delay: 0ms; }
 }
 

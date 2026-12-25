@@ -5,8 +5,8 @@ import ForestHeadline from "./forest-headline";
 import HeroScene from "./hero-scene";
 import SiteHeader from "./site-header";
 import StoryCaptions from "./story-captions";
-import StoryProgress from "./story-progress";
 import { showText } from "./story-text";
+import WalkProgress from "./glow-forest/walk-progress";
 import WeatherWidget from "./weather-widget";
 
 // Display type: a wide uppercase face in the spirit of Hashgraph Ventures' headlines.
@@ -60,15 +60,10 @@ export default function Home() {
     <main className={`forest-journey ${display.variable} ${body.variable} bg-[#000209] text-[#eeeeee]`}>
       <div className="forest-journey__viewport relative isolate flex min-h-svh flex-col">
         <HeroScene titleFontClassName="" />
-        <p className="sr-only">
-          Kerala © DataMeet · CC BY 2.5 IN<br />
-          Wayanad © geoBoundaries contributors · ODbL 1.0
-        </p>
         {showText ? <JourneyCopy /> : <h1 className="sr-only">Vonnue. We build what lasts.</h1>}
         {showText && <StoryCaptions fontClassName="" />}
-        <StoryProgress fontClassName="" />
+        <WalkProgress />
         <SiteHeader />
-        <div aria-hidden="true" className="film-grain" />
       </div>
     </main>
   );

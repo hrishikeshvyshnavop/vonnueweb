@@ -82,7 +82,7 @@ body {
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .forest-journey {
     overflow-anchor: none;
-    min-height: 1600svh; /* 1 + totalScreens (15) in story-timeline.js, in screens of 100svh */
+    min-height: 1000svh; /* one screen, and nine of walking (see glow-forest/scene.jsx) */
   }
 
   .forest-journey__viewport {

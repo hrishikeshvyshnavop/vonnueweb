@@ -6,7 +6,7 @@ import { onSoundChange, setSound, setSoundStory, soundEnabled } from "./sound";
 
 /**
  * The page chrome along the top: the Vonnue logo on the left and the sound switch on the
- * right. It also passes the story position to the sound, so the river swells over the water.
+ * right. It also passes the walk on to the sound, which follows it.
  */
 export default function SiteHeader() {
   const on = useSyncExternalStore(onSoundChange, soundEnabled, () => false);
@@ -14,8 +14,8 @@ export default function SiteHeader() {
   useEffect(() => {
     const viewport = document.querySelector(".forest-journey__viewport");
     const onStory = (event: Event) => {
-      const { river, outro, lake } = (event as CustomEvent<{ river: number; outro: number; lake: number }>).detail;
-      setSoundStory(river, outro, lake);
+      const { walk = 0, pace = 0 } = (event as CustomEvent<{ walk?: number; pace?: number }>).detail;
+      setSoundStory(walk, pace);
     };
     viewport?.addEventListener("forest-story", onStory);
     return () => {

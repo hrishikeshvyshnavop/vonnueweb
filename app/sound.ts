@@ -1,7 +1,8 @@
 /**
- * The forest's sound: a night forest made in the browser with Web Audio, so there is no audio
- * file to load or license. A river hum, wind in the canopy, crickets and now and then an owl.
- * The river swells while the camera flies over the water, and everything falls away in space.
+ * The forest's sound: a glowing night forest made in the browser with Web Audio, so there is no
+ * audio file to load or license. Wind in the leaves, a low warm drone, crickets, a far-off owl and
+ * peacock, and small glassy notes, as if the points of light rang. Walking brings more of them and
+ * stirs the leaves; at the end, as the view lifts to the crowns, everything brightens.
  *
  * The visitor chooses sound at the gate ("Enter with audio") and can switch it with the
  * header toggle. Browsers only allow audio to start from a click or key press, so the audio
@@ -35,12 +36,12 @@ export function setSound(next: boolean) {
   listeners.forEach((listener) => listener(next));
 }
 
-/** Story position from the scene, so the sound can follow it. */
-export function setSoundStory(river: number, outro: number, lake = 1) {
-  ambience?.follow(river, outro, lake);
+/** How far the walk has come (0–1) and how briskly it goes (0–1), so the sound can follow it. */
+export function setSoundStory(walk: number, pace: number) {
+  ambience?.follow(walk, pace);
 }
 
-type Ambience = { setOn: (on: boolean) => void; follow: (river: number, outro: number, lake: number) => void };
+type Ambience = { setOn: (on: boolean) => void; follow: (walk: number, pace: number) => void };
 
 function noiseBuffer(context: AudioContext, seconds: number, brown: boolean) {
   const buffer = context.createBuffer(2, context.sampleRate * seconds, context.sampleRate);
@@ -49,7 +50,7 @@ function noiseBuffer(context: AudioContext, seconds: number, brown: boolean) {
     let last = 0;
     for (let index = 0; index < data.length; index++) {
       const white = Math.random() * 2 - 1;
-      // Brown noise: each sample drifts from the last, which sounds like distant water.
+      // Brown noise: each sample drifts from the last, which sounds soft and far away.
       last = brown ? (last + 0.02 * white) / 1.02 : white;
       data[index] = brown ? last * 3.5 : white;
     }
@@ -78,29 +79,99 @@ function createAmbience(context: AudioContext): Ambience {
   const master = context.createGain();
   master.gain.value = 0;
   master.connect(context.destination);
-  // The story's own level: full in the forest, faint out in space.
   const scene = context.createGain();
   scene.connect(master);
+  let pace = 0;
+  let walk = 0;
 
-  // River: brown noise through a soft band, breathing slowly.
-  const river = context.createGain();
-  river.gain.value = 0.22;
-  const riverBand = context.createBiquadFilter();
-  riverBand.type = "lowpass";
-  riverBand.frequency.value = 900;
-  loop(context, noiseBuffer(context, 6, true)).connect(riverBand).connect(river).connect(scene);
-  lfo(context, 0.11, 0.05, river.gain);
+  // Night air: a very low, soft bed under everything.
+  const air = context.createGain();
+  air.gain.value = 0.1;
+  const airBand = context.createBiquadFilter();
+  airBand.type = "lowpass";
+  airBand.frequency.value = 220;
+  loop(context, noiseBuffer(context, 6, true)).connect(airBand).connect(air).connect(scene);
 
-  // Wind: white noise through a low band whose cut-off drifts, so gusts rise and fall.
-  const wind = context.createGain();
-  wind.gain.value = 0.011;
-  const windBand = context.createBiquadFilter();
-  windBand.type = "bandpass";
-  windBand.frequency.value = 300;
-  windBand.Q.value = 0.6;
-  loop(context, noiseBuffer(context, 5, false)).connect(windBand).connect(wind).connect(scene);
-  lfo(context, 0.06, 140, windBand.frequency);
-  lfo(context, 0.045, 0.006, wind.gain);
+  // Wind in the leaves: two bands of noise, one to each side, swelling at their own slow rates.
+  const leaves = context.createGain();
+  leaves.gain.value = 0.6;
+  leaves.connect(scene);
+  const rustle = noiseBuffer(context, 7, false);
+  [[-0.7, 1500, 0.071], [0.7, 2100, 0.053]].forEach(([pan, pitch, rate]) => {
+    const band = context.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = pitch;
+    band.Q.value = 0.5;
+    const swell = context.createGain();
+    swell.gain.value = 0.009;
+    const panner = context.createStereoPanner();
+    panner.pan.value = pan;
+    const source = loop(context, rustle);
+    source.playbackRate.value = 1 + pan * 0.06;
+    source.connect(band).connect(swell).connect(panner).connect(leaves);
+    lfo(context, rate, 0.007, swell.gain);
+    lfo(context, rate * 0.7, 500, band.frequency);
+  });
+
+  // The glow: a low open chord, each voice drifting in and out, opening up toward the end.
+  const glow = context.createBiquadFilter();
+  glow.type = "lowpass";
+  glow.frequency.value = 380;
+  const glowLevel = context.createGain();
+  glowLevel.gain.value = 0.8;
+  glow.connect(glowLevel).connect(scene);
+  [73.42, 110, 146.83, 220, 329.63].forEach((pitch, voice) => {
+    const level = context.createGain();
+    level.gain.value = 0.02 / (1 + voice * 0.35);
+    for (const detune of [-5, 5]) {
+      const tone = context.createOscillator();
+      tone.type = "triangle";
+      tone.frequency.value = pitch;
+      tone.detune.value = detune;
+      tone.connect(level);
+      tone.start();
+    }
+    lfo(context, 0.031 + voice * 0.013, 0.012 / (1 + voice * 0.35), level.gain);
+    level.connect(glow);
+  });
+
+  // Points of light: soft glassy notes that ring on among the trees, more of them while walking.
+  const ring = context.createGain();
+  ring.connect(scene);
+  const echo = context.createDelay(2);
+  echo.delayTime.value = 0.47;
+  const again = context.createGain();
+  again.gain.value = 0.42;
+  const dull = context.createBiquadFilter();
+  dull.type = "lowpass";
+  dull.frequency.value = 2200;
+  ring.connect(echo).connect(dull).connect(again).connect(echo);
+  again.connect(scene);
+  const scale = [587.33, 659.26, 880, 987.77, 1174.66, 1318.51, 1760];
+  const note = () => {
+    if (context.state === "running" && enabled) {
+      const at = context.currentTime + 0.05;
+      const pitch = scale[Math.min(scale.length - 1, Math.floor(Math.random() * 5 + walk * 2.5))];
+      const panner = context.createStereoPanner();
+      panner.pan.value = Math.random() * 1.6 - 0.8;
+      panner.connect(ring);
+      const loud = 0.008 + Math.random() * 0.009;
+      // A bell's second, higher tone dies away sooner than its first.
+      [[1, 1, 2.6], [2.76, 0.22, 0.7]].forEach(([ratio, share, long]) => {
+        const tone = context.createOscillator();
+        const level = context.createGain();
+        tone.frequency.value = pitch * ratio;
+        level.gain.setValueAtTime(0, at);
+        level.gain.linearRampToValueAtTime(loud * share, at + 0.02);
+        level.gain.exponentialRampToValueAtTime(0.00001, at + long);
+        tone.connect(level).connect(panner);
+        tone.start(at);
+        tone.stop(at + long + 0.05);
+      });
+    }
+    window.setTimeout(note, (2600 + Math.random() * 3400) * (1 - 0.82 * pace));
+  };
+  window.setTimeout(note, 1500);
 
   // Crickets: a high tone pulsed in quick bursts, panned a little to each side.
   [[-0.6, 4520, 0], [0.55, 4870, 0.37]].forEach(([pan, pitch, offset]) => {
@@ -111,7 +182,7 @@ function createAmbience(context: AudioContext): Ambience {
     const panner = context.createStereoPanner();
     panner.pan.value = pan;
     const level = context.createGain();
-    level.gain.value = 0.012;
+    level.gain.value = 0.005;
     tone.connect(pulse).connect(panner).connect(level).connect(scene);
     tone.start();
     // Each chirp is three quick pulses; chirps repeat about once a second.
@@ -134,6 +205,7 @@ function createAmbience(context: AudioContext): Ambience {
 
   // An owl, far off, every half a minute or so.
   const owl = () => {
+    if (context.state !== "running") return void window.setTimeout(owl, 5000);
     const at = context.currentTime + 0.1;
     const panner = context.createStereoPanner();
     panner.pan.value = Math.random() * 1.6 - 0.8;
@@ -158,6 +230,7 @@ function createAmbience(context: AudioContext): Ambience {
   // A peacock, far off across the forest: the rising, nasal "may-awe" cry, two or three
   // times in a row, softened by distance (a low-pass and a faint repeat off the trees).
   const peacock = () => {
+    if (context.state !== "running") return void window.setTimeout(peacock, 5000);
     const at = context.currentTime + 0.1;
     const panner = context.createStereoPanner();
     panner.pan.value = Math.random() * 1.4 - 0.7;
@@ -212,11 +285,13 @@ function createAmbience(context: AudioContext): Ambience {
       master.gain.cancelScheduledValues(context.currentTime);
       master.gain.setTargetAtTime(on ? 0.9 : 0, context.currentTime, on ? 0.8 : 0.25);
     },
-    follow(riverProgress, outro, lake) {
-      // Water is loudest over the opening lake and during the river flight.
-      const overWater = lake < 1 || (riverProgress > 0 && riverProgress < 1);
-      river.gain.setTargetAtTime(overWater ? 0.5 : 0.22, context.currentTime, 0.6);
-      scene.gain.setTargetAtTime(Math.max(0.12, 1 - outro * 2.2), context.currentTime, 0.6);
+    follow(nextWalk, nextPace) {
+      walk = nextWalk;
+      pace = nextPace;
+      const now = context.currentTime;
+      // Passing by stirs the leaves a little; under the crowns the chord opens up.
+      leaves.gain.setTargetAtTime(0.6 + 0.5 * pace + 0.35 * Math.max(0, (walk - 0.85) / 0.15), now, 0.8);
+      glow.frequency.setTargetAtTime(380 + 260 * pace + 900 * Math.max(0, (walk - 0.8) / 0.2), now, 1.5);
     },
   };
 }

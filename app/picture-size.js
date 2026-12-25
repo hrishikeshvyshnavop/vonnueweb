@@ -2,10 +2,9 @@
 // shows, as everything here is grain and bark, so it is drawn smaller and stretched to fit. On a
 // computer that still cannot keep up it shrinks a little further, until scrolling is smooth.
 
-const budget = 1.7e6;
 const smallest = 0.7;
 
-export function createPictureSize(cap) {
+export function createPictureSize(cap, budget = 1.7e6) {
   let share = 1;
   let frames = 0;
   let time = 0;

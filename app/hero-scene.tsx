@@ -1,22 +1,21 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import ForestIntro from "./forest-intro";
 import Preloader from "./preloader";
 import { showEnterScreen, showText } from "./story-text";
 
-// The scenes and the 3D library load apart from the page, so the preloader is up without them.
-const LakeScene = dynamic(() => import("./lake-scene"), { ssr: false });
-const ForestScene = dynamic(() => import("./forest-scene"), { ssr: false });
+// The scene and the 3D library load apart from the page, so the preloader is up without them.
+const GlowForest = dynamic(() => import("./glow-forest/scene"), { ssr: false });
 
-// Loading, step by step. Building a scene holds the page up, so each starts only once the
+// Loading, step by step. Building the scene holds the page up, so it starts only once the
 // preloader has had a moment to draw the step before.
-const steps = ["start", "lake", "forest", "settle", "ready"] as const;
+const steps = ["start", "forest", "settle", "ready"] as const;
 type Step = (typeof steps)[number];
-// Where the preloader's line heads for during each step, and how many seconds it takes.
+// Where the preloader's light heads for during each step, and how many seconds it takes.
 const line: Record<Step, [number, number]> = {
-  start: [0.08, 0.6], lake: [0.4, 2.5], forest: [0.88, 5], settle: [0.96, 1.2], ready: [1, 0.35],
+  start: [0.08, 0.6], forest: [0.88, 4], settle: [0.96, 1.2], ready: [1, 0.35],
 };
 
 /** Calls back once the picture has run smoothly for a while, or after `limit` milliseconds. */
@@ -44,7 +43,6 @@ function whenSmooth(done: () => void, limit: number) {
 }
 
 export default function HeroScene({ titleFontClassName }: { titleFontClassName: string }) {
-  const introComplete = useRef(false);
   const [step, setStep] = useState<Step>("start");
   const [drawn, setDrawn] = useState<Step>("start");
   const [opening, setOpening] = useState(true);
@@ -54,14 +52,13 @@ export default function HeroScene({ titleFontClassName }: { titleFontClassName: 
   const leaving = ready && (entered || !showEnterScreen);
   const reached = steps.indexOf(drawn);
 
-  const lakeReady = useCallback(() => setStep((now) => (now === "lake" ? "forest" : now)), []);
   const forestReady = useCallback(() => setStep((now) => (now === "forest" ? "settle" : now)), []);
   const finishOpening = useCallback(() => setOpening(false), []);
   const enter = useCallback(() => setEntered(true), []);
 
   useEffect(() => {
     if (step === "start") {
-      const timeout = window.setTimeout(() => setStep("lake"), 50);
+      const timeout = window.setTimeout(() => setStep("forest"), 50);
       return () => window.clearTimeout(timeout);
     }
     if (step === "settle") return whenSmooth(() => setStep("ready"), 5000);
@@ -78,8 +75,6 @@ export default function HeroScene({ titleFontClassName }: { titleFontClassName: 
 
   useEffect(() => {
     if (!leaving) return;
-    // Start the scene's clock now, so the camera is already moving as the dark opens.
-    introComplete.current = true;
     // CSS animations can be disabled or interrupted without firing animationend.
     const timeout = window.setTimeout(finishOpening, 2600);
     return () => window.clearTimeout(timeout);
@@ -97,9 +92,7 @@ export default function HeroScene({ titleFontClassName }: { titleFontClassName: 
   return (
     <>
       <div aria-hidden="true" data-plain={!showText || undefined} className="forest-journey__scene pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        {reached >= 2 && <ForestScene onReady={forestReady} introComplete={introComplete} />}
-        {/* The opening lake sits over the forest and dissolves into it as the story begins. */}
-        {reached >= 1 && <LakeScene onReady={lakeReady} />}
+        {reached >= 1 && <GlowForest open={leaving} onReady={forestReady} />}
       </div>
 
       {opening && (showEnterScreen ? (
