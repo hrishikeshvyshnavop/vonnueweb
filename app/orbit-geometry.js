@@ -20,7 +20,7 @@ export function orbitalPoint(latitude, longitude, radius = earthRadius) {
 const indiaRings = Array.from(india.path.matchAll(/M[^Z]+Z/g), ([path]) =>
   Array.from(path.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g), ([, x, y]) => [66 + Number(x) / 4, 37 - Number(y) / 4]),
 );
-const regionRings = { india: indiaRings, kerala: keralaOutline.rings, wayanad: wayanadOutline.rings };
+export const regionRings = { india: indiaRings, kerala: keralaOutline.rings, wayanad: wayanadOutline.rings };
 
 export function createOrbitalRegionSampler(region, random) {
   const rings = regionRings[region];
@@ -61,17 +61,26 @@ export function createOrbitalRegionSampler(region, random) {
 
 let coastBits;
 
-export function orbitalSurface(position) {
+/** The land map: its size, and whether a place on it is land (1) or sea (0). Rows run south to north. */
+export function earthLand() {
   coastBits ??= atob(landMask.bits);
   const { width, height } = landMask;
+  return {
+    width,
+    height,
+    at: (column, row) => {
+      const index = Math.min(height - 1, Math.max(0, row)) * width + (column + width) % width;
+      return (coastBits.charCodeAt(index >> 3) >> (index & 7)) & 1;
+    },
+  };
+}
+
+export function orbitalSurface(position) {
+  const { width, height, at: get } = earthLand();
   const latitude = Math.asin(Math.max(-1, Math.min(1, position.y / earthRadius)));
   const longitude = Math.atan2(position.x - earthCenterX, position.z) + 65 * Math.PI / 180;
   const x = Math.floor((longitude / (2 * Math.PI) + 0.5) * width + width) % width;
   const y = Math.min(height - 1, Math.floor((latitude / Math.PI + 0.5) * height));
-  const get = (column, row) => {
-    const index = Math.min(height - 1, Math.max(0, row)) * width + (column + width) % width;
-    return (coastBits.charCodeAt(index >> 3) >> (index & 7)) & 1;
-  };
   const surface = get(x, y);
   if (surface === 0 && (get(x + 2, y) || get(x - 2, y) || get(x, y + 2) || get(x, y - 2))) return "coast";
   return surface ? "land" : "ocean";

@@ -23,22 +23,15 @@ export default function ForestHeadline() {
     };
   }, []);
 
-  // The text stays mounted; arriving in the forest only flips a data attribute, and CSS eases
-  // each line in turn out of a soft blur. Scrolling back reverses it instead of replaying.
+  // Two uppercase lines centred at the foot of the screen.
+  // Arriving in the forest flips a data attribute, and CSS eases each line in turn.
   return (
     <div className="forest-headline" data-arrived={arrived || undefined}>
-      <h1
-        ref={heading}
-        id="hero-title"
-        className="text-display leading-[1.02] font-semibold tracking-[-0.055em]"
-      >
-        <span className="forest-headline__line block" style={{ "--line": 0 } as React.CSSProperties}>We build</span>
-        <span className="forest-headline__line block" style={{ "--line": 1 } as React.CSSProperties}>what lasts</span>
+      <h1 ref={heading} id="hero-title" className="story-title text-display">
+        <span className="forest-headline__line story-title__line" style={{ "--line": 0 } as React.CSSProperties}>We build</span>
+        <span className="forest-headline__line story-title__line story-title__line--in" style={{ "--line": 1 } as React.CSSProperties}>what lasts</span>
       </h1>
-      <p
-        className="forest-headline__line mx-auto mt-5 max-w-md text-body leading-relaxed text-[#f1ebdc]"
-        style={{ "--line": 2 } as React.CSSProperties}
-      >
+      <p className="forest-headline__line story-body mx-auto mt-6 max-w-sm" style={{ "--line": 2 } as React.CSSProperties}>
         {description}
       </p>
     </div>

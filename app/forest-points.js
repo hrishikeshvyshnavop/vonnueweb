@@ -1,11 +1,15 @@
 import {
-  BufferGeometry, Color, Float32BufferAttribute, Matrix4, Mesh, Points, ShaderMaterial, Vector2, Vector3,
+  BufferGeometry, Color, Float32BufferAttribute, Frustum, Matrix4, Mesh, Points, ShaderMaterial, Sphere, Vector2, Vector3,
 } from "three";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
-import { buildGrowingTree } from "./tree-growth";
+import { buildDeepRoots, buildGiantTree, createBarkMaterial } from "./hero-tree";
+import { createLeafMaterial } from "./foliage";
+import { createMycelium } from "./mycelium";
+import { createStandingTrees } from "./standing-trees";
+import { jewelChunk, sparkChunk } from "./sparkles";
 import {
-  buildForestSurfaces, forestFloor, forestRandom, sectionAcross, sectionCenter, sectionFacing, seedGround,
-  seedSoilHeight, trailCenter,
+  buildForestSurfaces, clientGiants, clientSoilHeight, forestFloor, forestRandom, heroGiant, sectionAcross, sectionCenter,
+  sectionFacing, trailCenter,
 } from "./forest-geometry";
 import { buildOrbitSurfaces, createOrbitalRegionSampler, earthCenterX, orbitalPoint, orbitalSurface, stationPosition, wayanad } from "./orbit-geometry";
 
@@ -18,7 +22,6 @@ const surfaceVertex = `
   uniform float uTime;
   uniform float uPixelRatio;
   uniform float uHeight;
-  uniform float uKind;
   uniform float uWalkProgress;
   uniform float uOrbitProgress;
   uniform vec2 uEarthRotation;
@@ -27,17 +30,22 @@ const surfaceVertex = `
   uniform float uRegionMorph;
   uniform float uOrbitalExit;
   uniform float uCanopyArrival;
-  uniform vec3 uSeedPosition;
-  uniform float uSeedSpin;
+  uniform vec3 uTreeBase;
+  uniform float uTreeScale;
+  uniform float uTreeTurn;
+  uniform float uTreeLit;
+  uniform float uTreeGlow; // 1 for a tree with coloured light in it
   uniform float uRootGrowth;
   uniform float uGrowth;
   uniform vec3 uTip;
-  uniform float uSoilOpening;
   uniform float uGroveReveal;
-  uniform float uRain;
-  uniform float uSoak;
   uniform float uSection;
-  const float SOIL = ${seedSoilHeight.toFixed(4)};
+  uniform float uFloorGrain;
+  uniform float uDepthBlur;
+  uniform float uFocus;
+  uniform float uNightSky;
+  varying float vBlur;
+  const float SOIL = ${clientSoilHeight.toFixed(4)};
   const vec2 SECTION_CENTER = vec2(${sectionCenter.x.toFixed(4)}, ${sectionCenter.y.toFixed(4)});
   const vec2 SECTION_FACING = vec2(${sectionFacing.x.toFixed(4)}, ${sectionFacing.y.toFixed(4)});
   // Saturn's spin axis (its ring normal) and the space scenes' sun, as in createForestPoints.
@@ -54,11 +62,22 @@ const surfaceVertex = `
   varying float vLimb;
   varying float vJoint;
   varying float vWet;
+  varying vec4 vSpark;
+  varying float vStain;
+  ${jewelChunk}
 
   // A soft band of light that travels up through roots and stem, like sap.
   float sap(float height) {
     float band = fract(height * 0.9 - uTime * 0.45) - 0.5;
     return exp(-band * band * 90.0);
+  }
+
+  // Places a point of the shared tree model into one client tree: turned, sized and moved.
+  vec3 plant(vec3 local) {
+    float c = cos(uTreeTurn);
+    float s = sin(uTreeTurn);
+    local.xz = mat2(c, -s, s, c) * local.xz;
+    return local * uTreeScale + uTreeBase;
   }
 
   void main() {
@@ -86,16 +105,19 @@ const surfaceVertex = `
     } else if (uKind == 4.0 || uKind == 5.0) {
       // Roots (4) and wood (5) grow from their tips: a particle appears once growth reaches its
       // place, then the limb thickens with age, from a thin green shoot to full-girth bark.
-      float age = (uKind == 4.0 ? uRootGrowth : uGrowth) - particleJoint;
+      // A fully grown tree stops glowing at its tips; a client tree in focus glows with sap.
+      float growth = uKind == 4.0 ? uRootGrowth : uGrowth;
+      float age = growth - particleJoint;
       vReveal = step(0.0, age);
-      // Once the cutaway closes, the roots dissolve back under the ground.
+      // The roots only show while the cutaway is open.
       if (uKind == 4.0) vReveal *= step(particleSeed, uSection);
       grow = clamp(0.06 + age * 1.4, 0.06, 1.0);
       bark = smoothstep(0.015, 0.25, age);
       p = position + particleDestination * grow;
-      float front = 1.0 - smoothstep(0.0, 0.045, age);
-      glow = front * 1.5 + (1.0 - front) * sap(uKind == 4.0 ? -p.y : p.y * 0.35) * 0.7;
-      p += uSeedPosition;
+      float front = (1.0 - smoothstep(0.0, 0.045, age)) * (1.0 - step(0.999, growth));
+      float flow = sap(uKind == 4.0 ? -p.y : p.y * 0.35);
+      glow = front * 1.5 + (1.0 - front) * flow * 0.7 + uTreeLit * (0.75 + flow * 1.6);
+      p = plant(p);
     } else if (uKind == 6.0) {
       // Leaves unfold in place, at full size, once their twig has grown to them. Seedling leaves
       // (joint -1) ride the climbing tip and drop away as the crown fills in.
@@ -109,34 +131,9 @@ const surfaceVertex = `
       }
       vReveal = step(0.02, unfold);
       p.x += sin(uTime * 1.5 + p.y + position.z) * 0.02 * unfold;
-      glow = (1.0 - unfold) * 0.6;
+      glow = (1.0 - unfold) * 0.6 + uTreeLit * 0.45;
       grow = unfold;
-      p += uSeedPosition;
-    } else if (uKind == 7.0) {
-      if (particleJoint < 0.5) {
-        // A raindrop falls from 3 units above its own patch of ground, then starts again.
-        float height = mod(particleSeed * 3.0 - uTime * (5.2 + particleSeed * 1.4), 3.0);
-        p.y += height;
-        p.x += height * 0.07;
-        vReveal = step(fract(particleSeed * 7.31), uRain) * smoothstep(3.0, 2.55, height) * smoothstep(0.0, 0.05, height);
-      } else {
-        // Splash rings: eight points per ring share a centre and a timing offset.
-        float cycle = particleJoint - 1.0;
-        float angle = floor(cycle) * 0.7853982;
-        float offset = fract(cycle) / 0.9;
-        float burst = fract(uTime * 1.7 + offset);
-        p.xz += vec2(cos(angle), sin(angle)) * burst * 0.075;
-        p.y += sin(burst * 3.14159) * 0.022;
-        vReveal = step(offset, uRain) * (1.0 - burst) * uRain;
-      }
-    } else if (uKind == 9.0) {
-      float c = cos(uSeedSpin);
-      float s = sin(uSeedSpin);
-      p.xy = mat2(c, s, -s, c) * p.xy;
-      p += uSeedPosition;
-    } else if (uKind == 10.0 && uSoilOpening > 0.0) {
-      float radius = length(p.xz - uSeedPosition.xz);
-      vReveal = smoothstep(uSoilOpening * 0.75, uSoilOpening, radius);
+      p = plant(p);
     } else if (uKind == 11.0) {
       p.y += sin(uTime * 0.87 + p.x * 0.8 + p.z * 0.52) * 0.045;
       vReveal = step(particleSeed, uGroveReveal);
@@ -226,13 +223,20 @@ const surfaceVertex = `
         if (h > 0.0 && -b - sqrt(h) > 0.0 && -b - sqrt(h) < reach) vReveal = 0.0;
       }
     }
-    if (uSection > 0.0 && (uKind <= 2.0 || uKind == 7.0 || uKind == 10.0)) {
-      // Cutaway: clear everything below the soil line between the camera and the seed, so the
-      // underground stays dark and the roots read clearly.
+    if (uSection > 0.0 && (uKind <= 2.0 || uKind == 10.0)) {
+      // Cutaway: clear everything below the soil line between the camera and the giants, so
+      // the underground stays dark and the root network reads clearly.
       vec2 rel = p.xz - SECTION_CENTER;
       float front = dot(rel, SECTION_FACING);
-      float inside = step(0.0, front) * step(front, 6.5) * step(abs(dot(rel, SECTION_ACROSS)), 6.0) * step(p.y, SOIL + 0.02);
+      float inside = step(0.0, front) * step(front, 6.5) * step(abs(dot(rel, SECTION_ACROSS)), 11.0) * step(p.y, SOIL + (uKind == 10.0 ? 0.6 : 0.02));
       vReveal *= 1.0 - inside * step(particleSeed, uSection);
+    }
+    if (uKind == 10.0 && particleJoint > 0.4) vReveal *= step(particleSeed, uSection); // the earth's cut face
+    if (uSection > 0.0 && uKind == 5.0) {
+      // Grains on the roots in front of the opening, and on the stump, go with the wood under them.
+      float front = step(-18.5, p.z) * step(p.y, SOIL + 0.3);
+      float stump = step(p.y, uTreeBase.y - 0.1) * step(distance(p.xz, uTreeBase.xz), 0.95 * uTreeScale);
+      vReveal *= 1.0 - max(front, stump) * step(particleSeed, uSection);
     }
     vec4 view = modelViewMatrix * vec4(p, 1.0);
     vec4 clip = projectionMatrix * view;
@@ -243,24 +247,46 @@ const surfaceVertex = `
     view.xy += delta * influence * flexibility * 0.13;
     gl_Position = projectionMatrix * view;
     // Leaves grow less than the tree, so at full size they match the canopy's leaf size.
-    float growthScale = uKind == 4.0 || uKind == 5.0 ? 0.55 + 0.45 * grow : uKind == 6.0 ? 0.4 + 0.6 * grow : 1.0;
+    float growthScale = uKind == 4.0 || uKind == 5.0 ? (0.55 + 0.45 * grow) * uTreeScale
+      : uKind == 6.0 ? (0.4 + 0.6 * grow) * uTreeScale : uKind == 10.0 ? uFloorGrain : 1.0;
     float pointWidth = particleExtent * growthScale * uHeight * projectionMatrix[1][1] * 0.32 / depth;
-    float maxSize = uKind == 3.0 ? 8.0 : uKind == 7.0 ? 12.0 : uKind >= 20.0 ? 3.0 : 4.25;
+    float maxSize = uKind == 3.0 ? 8.0 : uKind == 21.0 || uKind == 20.0 || uKind >= 22.0 ? 3.0 : 4.25;
     gl_PointSize = clamp(pointWidth, 0.72, maxSize * uPixelRatio);
+    // Soft focus below ground: points away from the focal distance swell into dim discs.
+    vBlur = uDepthBlur * clamp(abs(depth - uFocus) / 3.0, 0.0, 1.0);
+    gl_PointSize *= 1.0 + vBlur * 2.4;
+    // Against the open night sky the leaves fill out into a canopy mass rather than loose specks.
+    if (uKind == 1.0 || uKind == 6.0) gl_PointSize *= 1.0 + 0.7 * uNightSky;
     // Young wood is green and turns to bark as it ages.
     vColor = uKind == 5.0 ? mix(vec3(0.42, 0.58, 0.24), particleColor, bark) : particleColor;
     vColor *= sunlight;
     // Growing particles glow warm (roots, stem) or fresh green (leaves) while they travel.
-    if (glow > 0.0) vColor = mix(vColor, uKind == 6.0 ? vec3(0.72, 0.92, 0.45) : vec3(0.98, 0.80, 0.48), min(0.85, glow * 0.45)) * (1.0 + glow * 0.35);
-    if (uKind == 10.0 && uSoak > 0.0) {
-      // The wet patch spreads outward from the seed and darkens the soil.
-      float reach = length(position.xz - uSeedPosition.xz) + particleSeed * 0.18;
-      float front = 0.18 + uSoak * 1.45;
-      vWet = (1.0 - smoothstep(front * 0.5, front, reach)) * min(1.0, uSoak * 1.8);
-      vColor *= mix(vec3(1.0), vec3(0.56, 0.47, 0.38), vWet);
-    }
+    // The glow keeps the light and shade of the bark and crown, so a lit tree stays carved.
+    float relief = uKind == 5.0 || uKind == 6.0 ? clamp(dot(particleColor, vec3(0.299, 0.587, 0.114)) * 3.2, 0.12, 1.7) : 1.0;
+    if (glow > 0.0) vColor = mix(vColor, (uKind == 6.0 ? vec3(0.72, 0.92, 0.45) : vec3(0.98, 0.80, 0.48)) * relief, min(0.85, glow * 0.45)) * (1.0 + glow * 0.35);
     vDepth = depth;
     vSeed = particleSeed;
+    // Coloured light: a few grains are sparks, more of them on the client trees and their roots
+    // than anywhere else, and the wood around them is stained with clouds of the same colours.
+    bool wooden = uKind == 4.0 || uKind == 5.0;
+    float hue = hueField(uKind >= 12.0 ? p * 0.05 : p);
+    float pick = fract(particleSeed * 97.31);
+    float share = wooden ? mix(0.008, 0.03, uTreeGlow) : uKind == 6.0 ? 0.012 : uKind == 0.0 ? 0.008
+      : uKind == 1.0 || uKind == 10.0 || uKind == 11.0 ? 0.004 : uKind == 2.0 ? 0.03
+      : uKind == 15.0 ? 0.3 : uKind == 3.0 || uKind == 8.0 || uKind == 21.0 ? 0.0 : uKind >= 12.0 ? 0.012 : 0.0;
+    vSpark = vec4(jewel(hue + (fract(particleSeed * 53.7) - 0.5) * 0.14), 0.0);
+    vStain = wooden ? smoothstep(-0.55, 0.45, sin(p.x * 2.9 + p.z * 1.7) * sin(p.y * 3.1 + p.x * 1.3 + 0.7)) * 0.88 * uTreeGlow : 0.0;
+    // Oversized grains are the hero tree's great stars.
+    bool great = uKind == 5.0 && particleExtent > 0.06;
+    if (pick < share || great) {
+      vSpark.rgb = jewel(hue + (fract(particleSeed * 53.7) - 0.5) * 0.5);
+      vSpark.a = twinkle(particleSeed, uTime);
+      // One spark in seven is a bright star; the rest are small coloured grains.
+      float star = great ? 1.0 : step(fract(particleSeed * 211.3), 0.14);
+      // Sized by distance, so near trees carry large stars and far ones only a glitter.
+      float near = uKind >= 12.0 ? 0.75 : clamp(9.0 / depth, 0.45, 1.5);
+      gl_PointSize = (great ? 34.0 : mix(4.0, 15.0, star)) * near * (0.7 + 0.6 * fract(particleSeed * 19.1)) * uPixelRatio;
+    }
     vec2 shaft = vec2(p.x - (p.y - 2.8) * 0.58 - 0.75, (p.z + 13.0) * 0.23);
     vec2 secondShaft = vec2(p.x - p.y * 0.42 + 2.9, (p.z + 8.8) * 0.33);
     vFogLight = max(exp(-dot(shaft, shaft) * 0.56), exp(-dot(secondShaft, secondShaft) * 0.91) * 0.55);
@@ -273,7 +299,7 @@ const surfaceVertex = `
       vec2 curve = vec2(particleSeed - 0.5, 0.45) * sin(travel * 3.14159) * 0.28;
       gl_Position = vec4(mix(from, to, travel) + curve, 0.0, 1.0);
       gl_PointSize = mix(2.2, 1.2, travel) * uPixelRatio;
-      vColor = mix(particleColor, vec3(0.17, 0.25, 0.10), travel);
+      vColor = mix(particleColor, vec3(0.10, 0.16, 0.26), travel);
       vReveal = step(uRegionMorph, 0.78 + particleSeed * 0.22);
     } else if (uKind >= 12.0 && uKind != 21.0 && uOrbitalExit > 0.0) {
       gl_Position.xy *= 1.0 + uOrbitalExit * (2.6 + particleSeed * 2.0);
@@ -286,9 +312,12 @@ const surfaceVertex = `
 `;
 
 const surfaceFragment = `
-  uniform float uKind;
   uniform float uTime;
   uniform vec3 uFogColor;
+  uniform float uNightSky;
+  uniform float uDepthBlur;
+  uniform float uSight;
+  varying float vBlur;
   varying vec3 vColor;
   varying float vDepth;
   varying float vFogLight;
@@ -297,22 +326,53 @@ const surfaceFragment = `
   varying float vLimb;
   varying float vJoint;
   varying float vWet;
+  varying vec4 vSpark;
+  varying float vStain;
+  ${sparkChunk}
 
   void main() {
     if (vReveal < 0.01) discard;
+    float seen = uKind < 12.0 ? 1.0 - smoothstep(uSight * 0.55, uSight, vDepth) : 1.0;
+    if (seen < 0.004) discard;
     vec2 local = gl_PointCoord - 0.5;
+    if (vSpark.a > 0.0) {
+      float far = uKind >= 12.0 ? 0.0 : 1.0 - exp(-vDepth * 0.03);
+      vec4 star = spark(local, vSpark.rgb, vSpark.a);
+      star.a *= (1.0 - far * 0.6) * (1.0 - vBlur * 0.5) * vReveal * seen;
+      // The dark corners of a spark must not hide what is behind them.
+      if (star.a < 0.06) discard;
+      gl_FragColor = star;
+      #include <colorspace_fragment>
+      return;
+    }
     bool streak = uKind == 7.0 && vJoint < 0.5;
     float radius = length(local * (uKind == 2.0 ? vec2(1.0, 2.1) : streak ? vec2(3.4, 1.0) : vec2(1.0)));
     if (radius > 0.48) discard;
-    float coverage = 1.0 - smoothstep(0.15, 0.48, radius);
-    float fog = uKind >= 12.0 ? 0.0 : min(0.72, 1.0 - exp(-vDepth * 0.028));
-    vec3 fogColor = uFogColor + vec3(0.042, 0.046, 0.030) * vFogLight;
-    vec3 color = mix(vColor, fogColor, fog * 0.65);
+    float coverage = (1.0 - smoothstep(0.15 * (1.0 - vBlur), 0.48, radius)) * (1.0 - vBlur * 0.72);
+    // Underground the fog thickens, so the far roots sink into the dark.
+    float fog = uKind >= 12.0 ? 0.0 : min(0.72 + uDepthBlur * 0.18, 1.0 - exp(-vDepth * 0.028 * (1.0 + uDepthBlur * 2.6)));
+    vec3 fogColor = uFogColor + vec3(0.030, 0.046, 0.075) * vFogLight;
+    vec3 color = vColor;
+    // Moonlight: the forest keeps its light and shade but loses its colour to a cold blue-white,
+    // the way a night forest reads under the moon. Glowing trees and roots come out white-blue.
+    if (uKind < 12.0) {
+      float light = dot(color, vec3(0.299, 0.587, 0.114));
+      // The ground, the undergrowth and the dim trees lie in the lake shore's deeper blue.
+      vec3 moon = uKind == 10.0 ? vec3(0.30, 0.60, 1.34) : uKind < 2.0 || uKind == 11.0 ? vec3(0.40, 0.62, 1.28) : vec3(0.66, 0.84, 1.18);
+      color = mix(light * moon * 1.3, color, 0.08);
+      // Clouds of colour lie over the bark and roots, keeping their light and shade.
+      color = mix(color, vSpark.rgb * (light * 3.6 + 0.03), vStain);
+    }
+    // The planets and craft hang in the same moonlight, with a trace of their own colours.
+    if (uKind >= 13.0 && uKind < 20.0) color = mix(dot(color, vec3(0.299, 0.587, 0.114)) * vec3(0.66, 0.84, 1.18) * 1.2, color, 0.3);
+    color = mix(color, fogColor, fog * 0.65);
+    // Leaves read as dark silhouettes against the moonlit sky, as a canopy does at night.
+    if (uKind == 1.0 || uKind == 6.0) color = mix(color, color * vec3(0.22, 0.27, 0.36), uNightSky);
     if (uKind == 12.0) color += vec3(0.025, 0.105, 0.155) * vLimb;
     if (uKind >= 16.0 && uKind <= 18.0) color *= 1.0 - 0.55 * vLimb;
     if (uKind == 3.0) {
       float haze = exp(-radius * radius * 16.0);
-      gl_FragColor = vec4(mix(color, fogColor, 0.42), coverage * haze * (0.045 + vFogLight * 0.16));
+      gl_FragColor = vec4(mix(color, fogColor, 0.42), coverage * haze * (0.045 + vFogLight * 0.16) * (1.0 - 0.85 * uNightSky));
     } else {
       if (uKind == 2.0) {
         float glint = 0.5 + 0.5 * sin(vSeed * 25.0 + uTime * 2.8);
@@ -323,22 +383,20 @@ const surfaceFragment = `
         color += vec3(0.07, 0.055, 0.035) * vWet * sheen;
       }
       float opacity = (uKind == 2.0 ? 0.91 : uKind == 7.0 ? (streak ? 0.42 : 0.6) : 1.0) * (1.0 - fog * 0.44);
-      gl_FragColor = vec4(color, coverage * opacity * vReveal);
+      // Under the open night sky, far particles dissolve into the sky instead of turning to grey fog.
+      opacity *= 1.0 - smoothstep(0.25, 0.7, fog) * 0.92 * uNightSky;
+      gl_FragColor = vec4(color, coverage * opacity * vReveal * seen);
     }
     #include <colorspace_fragment>
   }
 `;
 
 const materials = {
-  timber: { count: 201000, palette: ["#828554", "#ab9e66", "#636e40"], size: [0.016, 0.039], kind: 0 },
-  vegetation: { count: 330000, palette: ["#476e33", "#6b873d", "#879c4a", "#364f29"], size: [0.018, 0.049], kind: 1 },
-  terrain: { count: 162000, palette: ["#576e38", "#6e804a", "#40542e"], size: [0.018, 0.051], kind: 10 },
+  terrain: { count: 640000, palette: ["#6c8a48", "#86a05c", "#4d6637"], size: [0.018, 0.051], kind: 10 },
   stone: { count: 38000, palette: ["#687053", "#747957", "#4f5a3e"], size: [0.016, 0.038], kind: 0 },
   water: { count: 21500, palette: ["#598780", "#87ab96", "#bac7ab"], size: [0.021, 0.061], kind: 2 },
-  seed: { count: 4200, palette: ["#a8743d", "#8c5a2b", "#b98548"], size: [0.004, 0.009], kind: 9 },
-  grove: { count: 174000, palette: ["#46633b", "#5e7945", "#6e8850", "#374f32"], size: [0.032, 0.081], kind: 11 },
   bird: { count: 2650, palette: ["#9b9c79", "#adb38c", "#838b69"], size: [0.019, 0.036], kind: 8 },
-  globe: { count: 142000, palette: ["#94a87a", "#728e6d", "#adad82"], size: [0.13, 0.26], kind: 12 },
+  globe: { count: 36000, palette: ["#94a87a", "#728e6d", "#adad82"], size: [0.13, 0.26], kind: 12 },
   satelliteBody: { count: 4700, palette: ["#dbe6da", "#aab6b9", "#cdbd91"], size: [0.023, 0.064], kind: 13 },
   satellitePanels: { count: 4250, palette: ["#62849e", "#799cb1", "#526c93"], size: [0.018, 0.056], kind: 14 },
   mars: { count: 7000, palette: ["#bb765e", "#a6614b", "#d38d72"], size: [0.1, 0.19], kind: 16 },
@@ -359,14 +417,12 @@ export function createForestPoints(density) {
   const moss = new Color("#778646");
   const trail = ["#8f7d4f", "#b39c63", "#696640"].map((value) => new Color(value));
   const mist = new Color("#b2c47a");
-  const seedTip = new Color("#5b3a1f");
-  const seedFlesh = new Color("#f2e2b4");
-  const ocean = new Color("#1f5a78");
-  const shelf = new Color("#bfe2cf");
-  const forestLand = new Color("#8fb164");
-  const highLand = new Color("#c2c48a");
+  const ocean = new Color("#16306e");
+  const shelf = new Color("#bcd2ff");
+  const forestLand = new Color("#4f78e0");
+  const highLand = new Color("#9dbcff");
   const cloudWhite = new Color("#c3d7dc");
-  const arid = new Color("#bda47a");
+  const arid = new Color("#7f9be8");
   const starColor = new Color("#c9d9e3");
   const orbitalSun = new Vector3(-0.57, 0.68, 0.65).normalize();
   const ringCenter = new Vector3(558, 15, -23);
@@ -388,21 +444,27 @@ export function createForestPoints(density) {
     uRegionMorph: { value: 0 },
     uOrbitalExit: { value: 0 },
     uCanopyArrival: { value: 1 },
-    uSeedPosition: { value: new Vector3() },
-    uSeedSpin: { value: 0 },
-    uRootGrowth: { value: 0 },
-    uGrowth: { value: 0 },
+    uTreeBase: { value: new Vector3() },
+    uTreeScale: { value: 1 },
+    uTreeTurn: { value: 0 },
+    uTreeLit: { value: 0 },
+    uTreeGlow: { value: 1 },
+    uRootGrowth: { value: 1 },
+    uGrowth: { value: 1 },
     uTip: { value: new Vector3() },
-    uSoilOpening: { value: 0 },
     uGroveReveal: { value: 0 },
-    uRain: { value: 0 },
-    uSoak: { value: 0 },
     uSection: { value: 0 },
+    uFloorGrain: { value: 1 },
+    uNetwork: { value: 0 },
+    uDepthBlur: { value: 0 },
+    uFocus: { value: 3 },
+    uSight: { value: 1e6 }, // how far into the dark the forest can be seen, in metres
     uPixelRatio: { value: 1 },
     uHeight: { value: 1 },
     uPointer: { value: new Vector2() },
     uPointerStrength: { value: 0 },
-    uFogColor: { value: new Color("#616e4f") },
+    uFogColor: { value: new Color("#34445e") },
+    uNightSky: { value: 0 },
   };
 
   function cloud(count, kind, sample) {
@@ -425,18 +487,24 @@ export function createForestPoints(density) {
     geometry.setAttribute("particleExtent", new Float32BufferAttribute(extents, 1));
     geometry.setAttribute("particleSeed", new Float32BufferAttribute(seeds, 1));
     geometry.setAttribute("particleJoint", new Float32BufferAttribute(joints, 1));
+    return { points: makePoints(geometry, kind), count, kind };
+  }
+
+  function makePoints(geometry, kind, own = {}) {
     const shader = new ShaderMaterial({
-      uniforms: { ...uniforms, uKind: { value: kind } },
+      // A constant, so each kind's shader is compiled down to its own branch.
+      defines: { uKind: kind.toFixed(1) },
+      uniforms: { ...uniforms, ...own },
       vertexShader: surfaceVertex,
       fragmentShader: surfaceFragment,
       transparent: true,
-      depthWrite: kind < 2 || (kind >= 4 && kind <= 6) || kind === 9 || kind === 10 || (kind >= 12 && kind < 20 && kind !== 15),
+      depthWrite: kind < 2 || (kind >= 4 && kind <= 6) || kind === 10 || (kind >= 12 && kind < 20 && kind !== 15),
     });
     shader.defaultAttributeValues.particleDestination = [0, 0, 0];
     const points = new Points(geometry, shader);
     points.frustumCulled = false;
     points.renderOrder = kind === 20 ? 9 : kind === 23 ? 10 : kind === 21 ? 11 : kind === 3 ? 7 : kind === 2 ? 5 : 1;
-    return { points, count, kind };
+    return points;
   }
 
   const clouds = Object.entries(surfaces).map(([name, geometry]) => {
@@ -456,16 +524,14 @@ export function createForestPoints(density) {
         const edge = Math.abs(position.x - trailCenter(distance));
         const path = 1 - Math.min(1, Math.max(0, (edge - 0.53) / 0.72));
         color.lerp(trail[Math.floor(tone * trail.length)], path);
-      } else if (name === "timber" || name === "stone") {
+        // Mossy hollows and pale rises, so the floor reads as ground and not as an even haze.
+        const x = position.x;
+        const patch = Math.sin(x * 1.9 + Math.sin(distance * 1.3) * 1.4) * Math.cos(distance * 1.6 + Math.sin(x * 1.1) * 1.2);
+        color.multiplyScalar(0.62 + patch * 0.4 + (random() < 0.04 ? 1.5 : 0));
+      } else if (name === "stone") {
         const fleck = 0.5 + 0.5 * Math.sin(position.x * 12.4 + position.z * 9.1) * Math.cos(position.y * 17.8);
         const growth = Math.max(0, 1 - position.y * 0.46) * (normal.y * 0.24 + 0.42);
         color.lerp(moss, Math.max(0, growth * fleck));
-      } else if (name === "seed") {
-        // Striped husk, a darker tip, and pale flesh where the husk splits along its seam.
-        const stripe = 0.5 + 0.5 * Math.sin(Math.atan2(position.z, position.y) * 11 + position.x * 24);
-        color.multiplyScalar(0.78 + stripe * 0.32);
-        if (position.x < -0.07) color.lerp(seedTip, Math.min(1, (-0.07 - position.x) / 0.06));
-        if (position.y > 0.02 && Math.abs(position.z) < 0.022 && position.x > -0.05) color.copy(seedFlesh);
       } else if (name === "globe") {
         const surface = orbitalSurface(position);
         const x = position.x - earthCenterX;
@@ -521,7 +587,7 @@ export function createForestPoints(density) {
         color.multiplyScalar(sun * (0.85 + random() * 0.3));
       } else {
         const dot = normal.dot(light);
-        const shading = name === "vegetation" ? Math.abs(dot) : Math.max(0, dot);
+        const shading = Math.max(0, dot);
         color.multiplyScalar(name === "globe" ? 0.92 * (0.85 + random() * 0.3) : (0.35 + shading * 0.75) * (0.62 + random() * 0.64));
       }
       return (definition.size[0] + (definition.size[1] - definition.size[0]) * random()) * sizeScale;
@@ -529,6 +595,23 @@ export function createForestPoints(density) {
     geometry.dispose();
     return result;
   });
+
+  // The dim trees along the walk: carved wood, with crowns of blue leaves and their own grains over them.
+  // Grains are dealt out tree by tree, so thinning a patch thins all of its trees alike.
+  const walk = createStandingTrees(density, uniforms.uFogColor);
+  const stands = walk.near;
+  const dust = (list, kind) => {
+    const each = Math.min(...walk.kinds.map((tree) => tree[list].length));
+    return cloud(each * stands.length, kind, (index) => {
+      const stand = stands[index % stands.length];
+      const grain = walk.kinds[stand.kind][list][Math.floor(index / stands.length)];
+      position.copy(grain.axis).add(grain.offset).applyMatrix4(stand.matrix);
+      color.copy(grain.color).multiplyScalar(0.7);
+      return grain.size * stand.scale;
+    });
+  };
+  const canopy = dust("leaves", 1);
+  clouds.push(dust("grains", 0), canopy);
 
   clouds.push(cloud(Math.round(1100 * density), 3, () => {
     position.set((random() - 0.5) * 15, 0.15 + random() ** 1.4 * 5.9, -2 - random() * 32);
@@ -563,8 +646,8 @@ export function createForestPoints(density) {
       return 0.07 + (1 - radius) * random() * 0.3;
     }));
   }
-  const localLand = new Color("#627457");
-  const localOcean = new Color("#264d61");
+  const localLand = new Color("#6f93ee");
+  const localOcean = new Color("#1c3a80");
   clouds.push(cloud(Math.round(14400 * density), 22, () => {
     const angle = random() * Math.PI * 2;
     const radius = Math.sqrt(random());
@@ -577,9 +660,9 @@ export function createForestPoints(density) {
     return 0.008 + random() * 0.017;
   }));
   const regions = [
-    { name: "india", kind: 20, count: 5400, tint: "#a8c28f", size: 0.091 },
-    { name: "kerala", kind: 23, count: 1700, tint: "#b5d88c", size: 0.034 },
-    { name: "wayanad", kind: 21, count: 680, tint: "#d4ec9b", size: 0.013 },
+    { name: "india", kind: 20, count: 5400, tint: "#a9c1ff", size: 0.091 },
+    { name: "kerala", kind: 23, count: 1700, tint: "#ffe0b0", size: 0.034 },
+    { name: "wayanad", kind: 21, count: 680, tint: "#fff0d2", size: 0.013 },
   ];
   for (const { name, kind, count, tint, size } of regions) {
     const sampleRegion = createOrbitalRegionSampler(name, random);
@@ -590,56 +673,24 @@ export function createForestPoints(density) {
       return size * (0.62 + random() * 0.78);
     });
     if (name === "wayanad") {
-      const canopy = clouds.find(({ kind }) => kind === 1).points.geometry.getAttribute("position");
+      const treetops = canopy.points.geometry.getAttribute("position");
       const destinations = [];
       while (destinations.length < region.count * 3) {
-        const index = Math.floor(random() * canopy.count);
-        const y = canopy.getY(index);
-        const z = canopy.getZ(index);
-        if (y > 4.5 && z > -15 && z < -4) destinations.push(canopy.getX(index), y, z);
+        const index = Math.floor(random() * treetops.count);
+        const y = treetops.getY(index);
+        const z = treetops.getZ(index);
+        if (y > 4.5 && z > -15 && z < -4) destinations.push(treetops.getX(index), y, z);
       }
       region.points.geometry.setAttribute("particleDestination", new Float32BufferAttribute(destinations, 3));
     }
     clouds.push(region);
   }
 
-  // Rain at the seed's landing spot, one cloud (kind 7) told apart by joint:
-  //   1–9    splash rings (1 + spoke + offset * 0.9) on the soil
-  //   0      raindrops anchored to their patch of ground and animated in the shader
-  // Rings come first so a lower draw range trims drops, never half-rings.
-  const rainRandom = forestRandom(60317);
-  const rainColor = new Color("#c4d3cc");
-  const ringPoints = Math.round(170 * Math.max(0.58, density)) * 8;
-  let ringOffset = 0;
-  clouds.push(cloud(ringPoints + Math.round(5200 * density), 7, (index) => {
-    if (index < ringPoints) {
-      const ring = Math.floor(index / 8);
-      const spoke = index % 8;
-      if (spoke === 0) ringOffset = rainRandom();
-      // A golden-angle spiral gives each ring its own centre, shared by its eight points.
-      const angle = ring * 2.399963;
-      const reach = Math.sqrt((ring * 0.618034) % 1) * 1.1;
-      const x = seedGround.x + Math.cos(angle) * reach;
-      const distance = seedGround.distance + Math.sin(angle) * reach;
-      position.set(x, forestFloor(x, distance) + 0.012, -distance);
-      sampleTags.r = 1 + spoke + ringOffset * 0.9;
-      color.copy(rainColor).multiplyScalar(0.8 + rainRandom() * 0.25);
-      return 0.006 + rainRandom() * 0.004;
-    }
-    const angle = rainRandom() * Math.PI * 2;
-    const reach = Math.sqrt(rainRandom()) * 2.3;
-    const x = seedGround.x + Math.cos(angle) * reach;
-    const distance = seedGround.distance + Math.sin(angle) * reach;
-    position.set(x, forestFloor(x, distance), -distance);
-    color.copy(rainColor).multiplyScalar(0.55 + rainRandom() * 0.45);
-    return 0.018 + rainRandom() * 0.014;
-  }));
-
-  // The seed's tree and roots, grown from their tips (see tree-growth.js).
-  const tree = buildGrowingTree(density);
-  for (const [list, kind] of [[tree.roots, 4], [tree.wood, 5], [tree.leaves, 6]]) {
+  // The three giants: great carved trees (see hero-tree.js) with their roots. Each has its own
+  // base, size, turn and glow.
+  const modelsOf = (lists) => lists.map(([list, kind]) => {
     const offsets = new Float32Array(list.length * 3);
-    const grown = cloud(list.length, kind, (index) => {
+    const model = cloud(list.length, kind, (index) => {
       const particle = list[index];
       position.copy(particle.axis);
       color.copy(particle.color);
@@ -647,22 +698,192 @@ export function createForestPoints(density) {
       sampleTags.r = particle.order;
       return particle.size;
     });
-    grown.points.geometry.setAttribute("particleDestination", new Float32BufferAttribute(offsets, 3));
-    clouds.push(grown);
+    model.points.geometry.setAttribute("particleDestination", new Float32BufferAttribute(offsets, 3));
+    model.points.material.dispose();
+    return model;
+  });
+  const deep = buildDeepRoots(density);
+  const [deepRoots] = modelsOf([[deep.grains, 4]]);
+  const underground = [];
+  const buriedWood = (glow) => {
+    const material = createBarkMaterial(uniforms, deep.texture);
+    material.uniforms.uGlow.value = glow;
+    material.uniforms.uLit.value = 0.75;
+    material.uniforms.uDeep.value = 1;
+    material.uniforms.uShow = uniforms.uSection;
+    return material;
+  };
+  const carved = [];
+  const trees = [];
+  function plant({ base, scale, turn, growth = 1 }, tree, models, glow = 1) {
+    const own = {
+      uTreeBase: { value: base.clone() },
+      uTreeScale: { value: scale },
+      uTreeTurn: { value: turn },
+      uTreeLit: { value: 0 },
+      uTreeGlow: { value: glow },
+      uGrowth: { value: growth },
+      uRootGrowth: { value: growth },
+      uTip: { value: tree.trunkTip(growth, new Vector3()) },
+    };
+    for (const { points, count, kind } of models) {
+      // The buffers are shared between trees, but how much of them is drawn is each tree's own.
+      const geometry = new BufferGeometry();
+      Object.entries(points.geometry.attributes).forEach(([name, attribute]) => geometry.setAttribute(name, attribute));
+      clouds.push({
+        points: makePoints(geometry, kind, own), count, kind, tree: own,
+        bounds: new Sphere(base.clone().add(new Vector3(0, 2.6 * scale, 0)), 4.6 * scale),
+      });
+    }
+    trees.push(own);
+    return own;
   }
+  clientGiants.forEach((giant, index) => {
+    // Each giant's surface roots are its own, since they lie on the ground it stands on.
+    const { base, scale, turn } = giant;
+    const ground = (x, z) => {
+      const worldX = base.x + (Math.cos(turn) * x + Math.sin(turn) * z) * scale;
+      const worldZ = base.z + (Math.cos(turn) * z - Math.sin(turn) * x) * scale;
+      return (forestFloor(worldX, -worldZ) - base.y) / scale;
+    };
+    // The middle giant is the hero, the one tree full of coloured light; the others stay dim.
+    const glow = index === heroGiant ? 1 : 0;
+    const model = buildGiantTree(density, ground, glow ? 0 : index ? 2 : 1);
+    const tree = plant(giant, model, [deepRoots, ...modelsOf([[model.wood, 5], [model.leaves, 6], [model.roots, 5]])], glow);
+    const woodMaterial = createBarkMaterial(uniforms, model.texture);
+    const rootMaterial = createBarkMaterial(uniforms, model.texture);
+    woodMaterial.uniforms.uGlow.value = rootMaterial.uniforms.uGlow.value = glow;
+    woodMaterial.uniforms.uRise.value = 0.5;
+    const [wood, roots, crown] = [
+      [model.surface, woodMaterial], [model.rootSurface, rootMaterial], [model.crown, createLeafMaterial(uniforms, woodMaterial.uniforms.uShow)],
+    ].map(([geometry, material]) => {
+      const mesh = new Mesh(geometry, material);
+      mesh.position.copy(base);
+      mesh.scale.setScalar(scale);
+      mesh.rotation.y = turn;
+      mesh.renderOrder = -1;
+      return mesh;
+    });
+    const below = new Mesh(deep.surface, buriedWood(glow ? 1 : 0.5));
+    below.position.copy(base);
+    below.scale.setScalar(scale);
+    below.rotation.y = turn;
+    underground.push(below);
+    carved.push({ wood, roots, crown, lit: tree.uTreeLit });
+  });
+
+  // The threads of fungus joining the trees underground (see mycelium.js).
+  const mycelium = createMycelium(density, uniforms);
+  underground.forEach((mesh) => { mesh.renderOrder = -1; });
+  underground.push(mycelium);
+
+  // The earth's cut face behind the roots: the same grains as the forest floor, packed close under
+  // the surface and thinning into the dark below.
+  clouds.push(cloud(Math.round(90000 * density), 10, () => {
+    const down = random() ** 1.9;
+    const x = (random() - 0.5) * 30;
+    const layer = 0.5 + 0.5 * Math.sin(down * 26 + Math.sin(x * 0.7) * 1.6);
+    position.set(x, clientSoilHeight - 0.05 - down * 4.2 + Math.sin(x * 1.3) * 0.08, -20.5 - random() * 2);
+    color.set("#6c8a48").multiplyScalar((0.16 + 0.34 * layer) * (1 - down * 0.75) * (0.6 + random() * 0.8) + (random() < 0.02 ? 0.35 : 0));
+    sampleTags.r = 0.5; // marks the cut face, seen only while the ground is open
+    return 0.02 + random() ** 2 * 0.04;
+  }));
+
+  // The forest is far more than any one view shows, so its ground, trunks and leaves are cut
+  // into patches, and each frame draws only the patches in view (see `cull`).
+  const patchSize = 4;
+  const patches = clouds.flatMap((whole) => {
+    if (![0, 1, 10, 11].includes(whole.kind)) return [whole];
+    const source = whole.points.geometry;
+    const places = source.getAttribute("position");
+    const cells = new Map();
+    for (let index = 0; index < whole.count; index++) {
+      const key = `${Math.floor(places.getX(index) / patchSize)},${Math.floor(places.getZ(index) / patchSize)}`;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(index);
+    }
+    const parts = Array.from(cells.values(), (members) => {
+      const geometry = new BufferGeometry();
+      Object.entries(source.attributes).forEach(([name, { array, itemSize }]) => {
+        const values = new Float32Array(members.length * itemSize);
+        members.forEach((from, to) => {
+          for (let item = 0; item < itemSize; item++) values[to * itemSize + item] = array[from * itemSize + item];
+        });
+        geometry.setAttribute(name, new Float32BufferAttribute(values, itemSize));
+      });
+      geometry.computeBoundingSphere();
+      const points = new Points(geometry, whole.points.material);
+      points.frustumCulled = false;
+      points.renderOrder = whole.points.renderOrder;
+      const bounds = geometry.boundingSphere.clone();
+      // Room for wind and the pointer's push.
+      bounds.radius += 0.4;
+      // The earth's cut face shows only while the ground is open.
+      const buried = whole.kind === 10 && geometry.getAttribute("particleJoint").getX(0) > 0.4;
+      return { points, count: members.length, kind: whole.kind, bounds, buried };
+    });
+    source.dispose();
+    return parts;
+  });
+  const frustum = new Frustum();
+  const viewProjection = new Matrix4();
+  let detail = 1;
+  const floorShare = () => Math.max(0.6, detail);
 
   return {
-    clouds,
+    clouds: patches,
     uniforms,
-    trunkTip: tree.trunkTip,
+    /** Hides the patches and trees outside the view, and thins out those far away, where many
+        particles would land on the same pixel anyway. */
+    cull(camera) {
+      camera.updateMatrixWorld();
+      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(viewProjection);
+      // While particles are flying in or out, a patch's own place says nothing about where it shows.
+      const settled = uniforms.uCanopyArrival.value >= 1;
+      walk.cull(frustum, camera.position);
+      for (const { points, count, kind, bounds, tree, buried } of patches) {
+        if (!bounds || !points.visible) continue;
+        if ((buried && uniforms.uSection.value === 0) || (settled && !frustum.intersectsSphere(bounds))) {
+          points.visible = false;
+          continue;
+        }
+        const distance = camera.position.distanceTo(bounds.center);
+        // Trees keep full detail while they are the subject of the shot; the rest stay lighter.
+        const share = tree
+          ? Math.min(1, Math.max(0.3, 9 / distance)) * (kind === 4 ? 1 : 0.5 + 0.5 * Math.min(1, tree.uTreeLit.value * 2))
+          : Math.min(1, Math.max(0.24, 4.5 / Math.max(0.1, distance - bounds.radius * 0.5)));
+        // On slower computers the floor has fewer grains, each a little larger, so it stays as closed.
+        // The leaves' loose grains are only a dusting on the crowns, until the canopy comes apart into them.
+        const loose = kind === 1 && settled ? 0.25 : 1;
+        points.geometry.setDrawRange(0, Math.ceil(count * share * loose * (kind === 10 ? floorShare() : detail)));
+      }
+    },
+    /** The giants' carved wood, roots and leaves, in the order of clientGiants. */
+    carved,
+    /** The carved roots below the ground: one set under each giant, then the fungus joining the trees. */
+    underground,
+    /** The dim trees along the walk: their meshes and the material they share. */
+    walk,
+    /** Each giant's own uniforms. */
+    trees,
     setDensity(factor) {
-      clouds.forEach(({ points, count, kind }) => points.geometry.setDrawRange(0, kind >= 20 && kind !== 22 ? count : Math.round(count * factor)));
+      detail = factor;
+      uniforms.uFloorGrain.value = 1 / Math.sqrt(floorShare());
+      patches.forEach(({ points, count, kind, bounds }) => {
+        if (!bounds) points.geometry.setDrawRange(0, kind >= 20 && kind !== 22 ? count : Math.round(count * factor));
+      });
     },
     dispose() {
-      clouds.forEach(({ points }) => {
+      patches.forEach(({ points }) => {
         points.geometry.dispose();
         points.material.dispose();
       });
+      for (const mesh of [...underground, ...walk.meshes, ...carved.flatMap(({ wood, roots, crown }) => [wood, roots, crown])]) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+      walk.texture.dispose();
     },
   };
 }

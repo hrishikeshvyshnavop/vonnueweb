@@ -3,11 +3,20 @@
 import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/dist/ScrollTrigger";
-import { CatmullRomCurve3, Color, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from "three";
+import { CatmullRomCurve3, Color, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { createNightBackdrop, darkenSky, forestFrom, lakeEnd, lakeEye, lakeGaze, lakeView, skyClock, skyDarkness } from "./night-sky";
+import { forestHaze } from "./standing-trees";
+import { lookAround, watchMouse } from "./look-around";
+import { createPictureSize } from "./picture-size";
+import { createEarth } from "./earth";
 import { createForestPoints } from "./forest-points";
-import { sectionFacing, seedGround, seedSoilHeight } from "./forest-geometry";
-import { bankStart, descentEnd, morphEnd, outroFlight, startProgress, storyTime } from "./story-timeline";
-import { earthCenterX, earthRadius, orbitalPoint, stationPosition, wayanad } from "./orbit-geometry";
+import { clientGiants, clientGround, clientSoilHeight, heroGiant, sectionFacing } from "./forest-geometry";
+import { trunkHeight } from "./tree-growth";
+import { afterMount } from "./after-mount";
+import { createTreeSurvey } from "./tree-survey";
+import { showDiagram, showText } from "./story-text";
+import { descentEnd, morphEnd, outroFlight, stages, startProgress, storyTime } from "./story-timeline";
+import { earthRadius, orbitalPoint, stationPosition, wayanad } from "./orbit-geometry";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -67,20 +76,15 @@ const descentTarget = new CatmullRomCurve3([
   new Vector3(0.18, 1.98, -10.2),
   targetPath.getPoint(0),
 ]);
-const seedRelease = 0.44;
-const seedLands = 0.59;
-const canopyReveal = 0.9;
-// The branch tip of the far-bank tree, right above the landing spot.
-const seedBranch = new Vector3(-0.22, 5.0, -19.3);
-const soilHeight = seedSoilHeight;
-const seedSoil = new Vector3(seedGround.x, soilHeight + 0.065, -seedGround.distance);
-const dryFog = new Color("#616e4f");
-const rainFog = new Color("#4f5a4e");
+const soilHeight = clientSoilHeight;
+// Under the lake's night sky the fog takes the sky's horizon colour.
+const deepFog = new Color("#000000");
+const forestFog = new Color();
 // At the trail's end the drone drops over the water, skims upstream, turns, runs back
-// downstream on the near half of the river (clear of the far-bank trunk and the river rock
-// near x 2), then rises over the water facing the far bank where the seed will fall. It looks
+// downstream on the near half of the river (clear of the far-bank trunks and the river rock
+// near x 2), then rises over the water facing the far bank and its three giants. It looks
 // ahead along its own path but angled toward the far bank, which keeps the world's upstream
-// edge out of view, then settles on the landing spot.
+// edge out of view, then settles on the middle giant.
 const riverPath = new CatmullRomCurve3([
   cameraPath.getPoint(1),
   new Vector3(-1.2, 0.85, -14.6),
@@ -93,18 +97,7 @@ const riverPath = new CatmullRomCurve3([
   new Vector3(0.4, 0.35, -16.1),
   new Vector3(0.1, 0.70, -16.0),
 ]);
-const seedLook = new Vector3(-0.3, 1.0, -19.4);
-// Hovering over the river, the camera rises and tilts up the far-bank tree to the seed.
-const bankPath = new CatmullRomCurve3([
-  riverPath.getPoint(1),
-  new Vector3(-0.15, 1.3, -16.3),
-  new Vector3(-0.35, 1.8, -16.6),
-]);
-const bankTarget = new CatmullRomCurve3([
-  seedLook,
-  new Vector3(-0.28, 3.2, -19.4),
-  seedBranch,
-]);
+const bankLook = new Vector3(clientGround.x, soilHeight + 1.6, -clientGround.distance);
 const lookAhead = new Vector3();
 const farBank = new Vector3();
 
@@ -115,102 +108,141 @@ function riverView(river, position, target) {
   lookAhead.y -= 0.12;
   lookAhead.lerp(farBank.set(position.x + 0.8, 0.2, -19.5), 0.45);
   target.copy(targetPath.getPoint(1)).lerp(lookAhead, phase(river, 0, 0.14));
-  target.lerp(seedLook, phase(river, 0.74, 1));
+  target.lerp(bankLook, phase(river, 0.74, 1));
 }
 
-const seedTracking = new CatmullRomCurve3([
-  bankPath.getPoint(1),
-  new Vector3(-0.35, 1.3, -17.2),
-  new Vector3(-0.32, 0.6, -17.9),
-  new Vector3(-0.3, soilHeight + 0.42, -18.45),
-]);
-// Growth is seen as a cutaway from over the river: the camera looks level and the bank in
-// front of the seed is cleared below the soil line, so the ground line splits the frame into
-// roots against the dark below and the shoot above. It starts close on the buried seed, backs
-// away as the seedling grows, then rises with the young tree while keeping its roots in view.
+// Each giant is seen from over the river: the camera sweeps part of the way round it, rising
+// from the roots toward the crown. t runs 0–1 through that giant's stretch.
+// The giant sits right of centre, leaving room for its case study on the left.
+const sideways = new Vector3();
+const worldUp = new Vector3(0, 1, 0);
+let aspect = 1;
+function giantView(index, t, position, target) {
+  const { base, scale } = clientGiants[index];
+  if (index === heroGiant) {
+    // The hero tree fills the frame from its spreading roots to where its limbs leave the picture,
+    // and the camera sways round its front. On a tall screen it stands above the words instead.
+    const tall = aspect < 1;
+    const angle = 0.3 - t * 0.52;
+    const radius = (tall ? 7.4 : 6.5) * scale;
+    position.set(base.x + Math.sin(angle) * radius, base.y + (1.78 + t * 0.2) * scale, base.z + Math.cos(angle) * radius);
+    target.set(base.x, base.y + (tall ? 0.1 : 1.72) * scale, base.z);
+    sideways.subVectors(target, position).cross(worldUp).setY(0).normalize();
+    target.addScaledVector(sideways, tall || !showText ? 0 : -Math.min(2.25, aspect * 1.2) * scale);
+    return;
+  }
+  const angle = 0.55 - t * 0.8 + (index - 1) * 0.1;
+  const radius = 6.6 + scale * 1.7;
+  position.set(base.x + Math.sin(angle) * radius, base.y + 1.1 + t * 1.6, base.z + Math.cos(angle) * radius);
+  target.set(base.x, base.y + 2.35 + t * 1.2 * scale, base.z);
+  sideways.subVectors(target, position).cross(worldUp).setY(0).normalize();
+  if (showText) target.addScaledVector(sideways, -2.6);
+}
+
+// Below ground the cutaway clears the bank in front of the giants. The camera sinks through the
+// soil line beside the first giant, slips in among its roots, then draws back until all three
+// giants stand above the threads that join them, and rests there while light passes between them.
 const sectionEye = (distance, lift = 0.03) => new Vector3(
-  seedSoil.x + sectionFacing.x * distance,
+  clientGround.x + sectionFacing.x * distance,
   soilHeight + lift,
-  seedSoil.z + sectionFacing.y * distance,
+  -clientGround.distance + sectionFacing.y * distance,
 );
-const sectionLook = (lift = 0.03) => new Vector3(seedSoil.x, soilHeight + lift, seedSoil.z);
-const growthPath = new CatmullRomCurve3([
-  seedTracking.getPoint(1),
-  sectionEye(0.95),
-  sectionEye(1.55),
-  sectionEye(2.4),
-  sectionEye(3.6, 0.3),
-  sectionEye(5.3, 0.25),
+const sectionLook = (lift = 0.03) => new Vector3(clientGround.x, soilHeight + lift, -clientGround.distance);
+const rootsPath = new CatmullRomCurve3([
+  new Vector3(-5.7, soilHeight + 1.3, -15.4),
+  new Vector3(-5.3, soilHeight - 0.4, -15.9),
+  new Vector3(-4.0, soilHeight - 0.95, -16.3),
+  new Vector3(-2.0, soilHeight - 0.85, -15.2),
+  new Vector3(-0.7, soilHeight - 0.4, -13.4),
+  new Vector3(-0.3, soilHeight - 0.2, -12.3),
 ]);
-const growthTarget = new CatmullRomCurve3([
-  seedSoil,
-  sectionLook(),
-  sectionLook(),
-  sectionLook(),
-  sectionLook(0.3),
-  sectionLook(0.25),
+const rootsTarget = new CatmullRomCurve3([
+  new Vector3(-5.2, soilHeight + 0.3, -19.6),
+  new Vector3(-4.6, soilHeight - 0.7, -19.4),
+  new Vector3(-2.8, soilHeight - 0.95, -19.3),
+  new Vector3(-1.2, soilHeight - 0.8, -19.3),
+  new Vector3(-0.4, soilHeight - 0.65, -19.3),
+  new Vector3(-0.3, soilHeight - 0.6, -19.3),
 ]);
-// As the tree reaches up and leafs out, the camera rises with the climbing trunk tip and backs
-// off, keeping the crown in frame, roots still showing below the soil line.
-function crownView(tipHeight, position, target) {
-  const height = Math.max(0, tipHeight);
+function rootsView(t, position, target) {
+  // A slow start and finish, like a dolly on a track.
+  const along = phase(t, 0, 1);
+  rootsPath.getPoint(along, position);
+  rootsTarget.getPoint(along, target);
+  position.y += Math.sin(t * Math.PI * 2) * 0.05;
+}
+// Climbing the middle giant: the camera rises with the trunk and backs off, keeping the crown
+// in frame and the roots showing below the soil line while the cutaway stays open.
+const middleHeight = trunkHeight * clientGiants[1].scale;
+function crownView(height, position, target) {
   position.copy(sectionEye(5.3 + height * 0.25, 0.25 + height * 0.7));
   target.copy(sectionLook(0.25 + height * 0.78));
 }
-// The pullback starts from the crown view of the grown tree (set once the tree is built) and
-// climbs above the canopy.
+// The pullback starts from the crown view of the middle giant and climbs above the canopy.
 const grovePath = new CatmullRomCurve3([
-  growthPath.getPoint(1),
-  new Vector3(-0.4, 6.4, -10.6),
-  new Vector3(-0.5, 9.8, -8.0),
+  sectionEye(5.3 + middleHeight * 0.25, 0.25 + middleHeight * 0.7),
+  new Vector3(-0.4, 7.6, -10.2),
+  new Vector3(-0.5, 10.6, -7.6),
   new Vector3(-0.62, 15.7, -3.2),
 ]);
 const groveTarget = new CatmullRomCurve3([
-  growthTarget.getPoint(1),
+  sectionLook(0.25 + middleHeight * 0.78),
   new Vector3(-0.3, 5.2, -19.4),
   new Vector3(-0.4, 5.0, -19.6),
   new Vector3(-0.5, 4.8, -19.0),
 ]);
 
-const crownEye = new Vector3();
-const crownLook = new Vector3();
 const riseEye = new Vector3();
 const riseLook = new Vector3();
+const fromEye = new Vector3();
+const fromLook = new Vector3();
 
 function phase(progress, start, end) {
   const value = Math.min(1, Math.max(0, (progress - start) / (end - start)));
   return value * value * (3 - 2 * value);
 }
 
+function local(walk, [start, end]) {
+  return Math.min(1, Math.max(0, (walk - start) / (end - start)));
+}
 
-function forestView(walk, river, seedPosition, tipHeight, position, target) {
-  // The walk is held at bankStart for the whole flight, so test the flight first.
+// Eases from the pose another view would give (from) into the current one over the first part
+// of a stretch, so each part of the story hands over to the next without a cut.
+function blendFrom(amount, view, position, target) {
+  if (amount >= 1) return;
+  view(fromEye, fromLook);
+  position.lerpVectors(fromEye, position, amount);
+  target.lerpVectors(fromLook, target, amount);
+}
+
+function forestView(walk, river, position, target) {
+  const { trail, bank, giants, roots, climb, clearing } = stages;
+  // The walk is held at the trail's end for the whole flight, so test the flight first.
   if (river > 0 && river < 1) {
     riverView(river, position, target);
-  } else if (walk < bankStart) {
-    const progress = phase(walk, 0, bankStart);
+  } else if (walk < trail[1]) {
+    // Never quite standing still at either end, so scrolling always moves the picture.
+    const progress = 0.5 * phase(walk, trail[0], trail[1]) + 0.5 * local(walk, trail);
     cameraPath.getPointAt(progress, position);
     targetPath.getPoint(progress, target);
-  } else if (walk < seedRelease) {
-    const progress = phase(walk, bankStart, seedRelease);
-    bankPath.getPoint(progress, position);
-    bankTarget.getPoint(progress, target);
-  } else if (walk < seedLands) {
-    const progress = phase(walk, seedRelease, seedLands);
-    seedTracking.getPoint(progress, position);
-    target.copy(seedPosition);
-  } else if (walk < canopyReveal) {
-    const progress = phase(walk, seedLands, canopyReveal);
-    growthPath.getPoint(progress, position);
-    growthTarget.getPoint(progress, target);
-    const follow = phase(walk, 0.8, 0.88);
-    if (follow > 0) {
-      crownView(tipHeight, crownEye, crownLook);
-      position.lerp(crownEye, follow);
-      target.lerp(crownLook, follow);
-    }
+  } else if (walk < bank[1]) {
+    giantView(0, 0, position, target);
+    blendFrom(phase(walk, bank[0], bank[1]), (eye, look) => riverView(1, eye, look), position, target);
+  } else if (walk < giants[2][1]) {
+    const index = giants.findIndex(([, end]) => walk < end);
+    const t = local(walk, giants[index]);
+    giantView(index, t, position, target);
+    if (index > 0) blendFrom(phase(t, 0, 0.32), (eye, look) => giantView(index - 1, 1, eye, look), position, target);
+  } else if (walk < roots[1]) {
+    const t = local(walk, roots);
+    rootsView(t, position, target);
+    blendFrom(phase(t, 0, 0.3), (eye, look) => giantView(2, 1, eye, look), position, target);
+  } else if (walk < climb[1]) {
+    const t = local(walk, climb);
+    crownView(phase(t, 0.08, 1) * middleHeight, position, target);
+    blendFrom(phase(t, 0, 0.22), (eye, look) => rootsView(1, eye, look), position, target);
   } else {
-    const progress = phase(walk, canopyReveal, 1);
+    const progress = phase(walk, clearing[0], clearing[1]);
     grovePath.getPointAt(progress, position);
     groveTarget.getPoint(progress, target);
   }
@@ -219,8 +251,9 @@ function forestView(walk, river, seedPosition, tipHeight, position, target) {
 /** @param {{ onReady: (ready: boolean) => void, introComplete: import("react").RefObject<boolean> }} props */
 export default function ForestScene({ onReady, introComplete }) {
   const canvasRef = useRef(null);
+  const surveyRef = useRef(null);
 
-  useEffect(() => {
+  useEffect(() => afterMount(() => {
     const canvas = canvasRef.current;
     const viewport = canvas?.closest(".forest-journey__viewport");
     const journey = viewport?.closest(".forest-journey");
@@ -236,23 +269,26 @@ export default function ForestScene({ onReady, introComplete }) {
     }
 
     const scene = new Scene();
-    const earthOccluder = new Mesh(
-      new SphereGeometry(earthRadius - 0.12, 48, 32),
-      new MeshBasicMaterial({ colorWrite: false }),
-    );
-    earthOccluder.position.x = earthCenterX;
-    scene.add(earthOccluder);
     const camera = new PerspectiveCamera(49, 1, 0.16, 250);
+    // The lake's sky and hills over the forest too, so the two are one place. The sky is turned
+    // once, at the handover, so its stars stand exactly where they did over the lake.
+    const night = createNightBackdrop({ distance: 220 });
+    scene.add(night.group);
+    let nightTurned = false;
+    const gaze = new Vector3();
+    const skyTurn = new Quaternion();
     const transitionCamera = new PerspectiveCamera();
     const initialCanopyProjection = new Matrix4();
     const mobile = window.matchMedia("(max-width: 767px), (pointer: coarse)");
     const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
     const lowMemory = (navigator.deviceMemory ?? 8) <= 4;
     const forest = createForestPoints(mobile.matches || lowMemory ? 0.36 : 1);
-    // The pullback begins exactly where the camera finishes following the grown tree's crown.
-    crownView(forest.trunkTip(1, new Vector3()).y, grovePath.points[0], groveTarget.points[0]);
-    grovePath.updateArcLengths();
     forest.clouds.forEach(({ points }) => scene.add(points));
+    const earth = createEarth(forest.uniforms);
+    scene.add(earth.mesh);
+    forest.carved.forEach(({ wood, roots, crown }) => scene.add(wood, roots, crown));
+    scene.add(...forest.walk.meshes, ...forest.underground);
+    const survey = showDiagram && createTreeSurvey(surveyRef.current, renderer, clientGiants[heroGiant], forest.carved[heroGiant]);
 
     const playhead = { progress: 0 };
     const base = new Vector3();
@@ -262,10 +298,8 @@ export default function ForestScene({ onReady, introComplete }) {
     let pointerTarget = 0;
     let visible = true;
     let contextLost = false;
-    let resolution = 1;
+    const picture = createPictureSize(mobile.matches || lowMemory ? 1.05 : 1.4);
     let detail = 1;
-    let frames = 0;
-    let frameTime = 0;
     let last = 0;
     let elapsed = 0;
     let globeRotation = 0;
@@ -273,20 +307,16 @@ export default function ForestScene({ onReady, introComplete }) {
     let width = 0;
     let height = 0;
     let scroll;
+    const arrival = new Vector3();
 
     function render() {
       if (contextLost || !width || !height) return;
-      const { progress, river, walk: storyWalk, outro } = storyTime(playhead.progress);
+      const { progress, lake, river, walk: storyWalk, outro } = storyTime(playhead.progress);
+      if (motion.matches && lake < forestFrom) return;
       const walk = motion.matches ? storyWalk : 1;
       const orbit = motion.matches && progress < orbitEnd;
       const uniforms = forest.uniforms;
-      const fall = phase(walk, seedRelease, seedLands);
-      const seedPosition = uniforms.uSeedPosition.value;
-      seedPosition.lerpVectors(seedBranch, seedSoil, fall);
-      seedPosition.y = seedBranch.y + (seedSoil.y - seedBranch.y) * Math.pow(fall, 1.32);
-      seedPosition.x += Math.sin(fall * Math.PI * 2) * 0.10;
-      seedPosition.y -= phase(walk, seedLands + 0.02, 0.67) * 0.21;
-      earthOccluder.visible = orbit && progress <= morphStart;
+      earth.mesh.visible = orbit;
       if (orbit) {
         const position = phase(progress, 0, 0.164);
         orbitalPath.getPoint(position, base);
@@ -295,27 +325,54 @@ export default function ForestScene({ onReady, introComplete }) {
         const pull = phase(outro, outroFlight, 1);
         if (pull > 0) base.sub(target).multiplyScalar(1 + 1.9 * pull).add(target);
       } else if (motion.matches && outro > 0) {
-        // Rising out of the grown canopy: from where the grove pullback ends to the top of the
-        // old descent, while the canopy dissolves into the map of Wayanad.
+        // Rising out of the canopy: from where the grove pullback ends to the top of the old
+        // descent, while the canopy dissolves into the map of Wayanad.
         const rise = phase(progress, morphEnd, orbitEnd);
         grovePath.getPointAt(1, base).lerp(descent.getPoint(0, riseEye), rise);
         groveTarget.getPoint(1, target).lerp(descentTarget.getPoint(0, riseLook), rise);
       } else {
-        // The trunk tip is needed first: the camera follows it up as the tree grows.
-        uniforms.uGrowth.value = phase(walk, 0.672, 0.885) ** 2;
-        forest.trunkTip(uniforms.uGrowth.value, uniforms.uTip.value);
-        forestView(walk, motion.matches ? river : 1, seedPosition, uniforms.uTip.value.y, base, target);
+        forestView(walk, motion.matches ? river : 1, base, target);
+        if (motion.matches && lake < 1) {
+          // Arriving from the lake: this camera walks in step with the lake's, whose shore stands
+          // right in front of the trail, then turns to the trail's own view by the end.
+          const own = phase(lake, 0.72, 1);
+          arrival.copy(target).sub(base).normalize().lerpVectors(lakeGaze, arrival, own).normalize();
+          base.x += lakeEye.x * (1 - own);
+          base.y += (lakeEye.y - lakeEnd.y) * (1 - own);
+          base.z += lakeEye.z - lakeEnd.z;
+          target.copy(base).addScaledVector(arrival, 10.4);
+        }
       }
-      const parallax = orbit
+      // How far the mouse may turn the view: not while the canopy and the map trade places.
+      const freedom = orbit
         ? 1 - phase(progress, 0.10, 0.155)
-        : motion.matches ? phase(progress, morphEnd, descentEnd) * (1 - 0.88 * phase(walk, 0.44, 0.55)) : 0;
+        : motion.matches ? phase(progress, morphEnd, descentEnd) * (1 - 0.5 * phase(walk, 0.62, 0.68) * (1 - phase(walk, 0.88, 0.94))) : 0;
       camera.position.copy(base);
-      camera.position.x += pointer.x * 0.12 * parallax;
-      camera.position.y += pointer.y * 0.074 * parallax;
-      target.x += pointer.x * 0.21 * parallax;
-      target.y += pointer.y * 0.15 * parallax;
       camera.lookAt(target);
+      if (motion.matches) lookAround(camera, freedom);
       camera.updateMatrixWorld();
+      night.group.visible = !orbit && outro === 0;
+      night.group.position.copy(camera.position);
+      night.time.value = skyClock();
+      // Inside the forest the sky goes to pure black: the Milky Way and stars ease away
+      // as the camera walks in under the trees. The far hills are already gone behind the lake trees.
+      const inForest = motion.matches ? skyDarkness(lake) : 1;
+      night.ridge.visible = false;
+      // The stars, horizon glow and moonlit haze go too, leaving the forest against pure black.
+      darkenSky(night.sky.material.uniforms, inForest);
+      if (!nightTurned) {
+        camera.getWorldDirection(gaze);
+        if (motion.matches && lake < 1) {
+          // Turn the sky so this camera sees it exactly as the lake camera last did.
+          skyTurn.copy(camera.quaternion).multiply(lakeView.clone().invert());
+        } else {
+          // Arrived without crossing the lake: face the sky's level gaze the way the camera looks.
+          gaze.y = 0;
+          skyTurn.setFromUnitVectors(new Vector3(0, 0, -1), gaze.normalize());
+        }
+        night.group.quaternion.copy(skyTurn);
+        nightTurned = true;
+      }
       const morphing = motion.matches && progress > morphStart && progress < morphEnd;
       uniforms.uRegionMorph.value = morphing ? (progress - morphStart) / (morphEnd - morphStart) : 0;
       uniforms.uOrbitalExit.value = orbit ? phase(progress, morphStart, orbitEnd) : 0;
@@ -326,21 +383,33 @@ export default function ForestScene({ onReady, introComplete }) {
         uniforms.uCanopyProjection.value.copy(initialCanopyProjection);
       }
       forest.uniforms.uTime.value = elapsed;
+      forest.walk.sway();
+      if (orbit) earth.update(camera);
       uniforms.uWalkProgress.value = walk;
-      // Two full turns, so the seed comes to rest lying level on its side.
-      uniforms.uSeedSpin.value = fall * Math.PI * 4;
-      // Roots lead and the tree follows; both grow from their tips over the same stretch.
-      // Growth starts slow (a thin seedling for a while) and speeds up, as real growth does.
-      uniforms.uRootGrowth.value = phase(walk, 0.615, 0.88) ** 1.6;
-      uniforms.uGrowth.value = phase(walk, 0.672, 0.885) ** 2;
-      forest.trunkTip(uniforms.uGrowth.value, uniforms.uTip.value);
-      uniforms.uSoilOpening.value = phase(walk, 0.615, 0.66) * (1 - phase(walk, 0.733, 0.80)) * 0.99;
-      uniforms.uGroveReveal.value = phase(walk, 0.90, 0.995);
-      // Rain gathers as the seed comes down, soaks the soil around it, then clears for the roots.
-      uniforms.uRain.value = phase(walk, 0.545, 0.60) * (1 - phase(walk, 0.675, 0.725));
-      uniforms.uSoak.value = phase(walk, 0.585, 0.655) * (1 - 0.75 * phase(walk, 0.76, 0.86));
-      uniforms.uFogColor.value.lerpColors(dryFog, rainFog, uniforms.uRain.value * 0.7);
-      uniforms.uSection.value = phase(walk, 0.585, 0.625) * (1 - phase(walk, 0.89, 0.95));
+      // The ground opens in front of the giants onto the fungal network, which grows from
+      // the giants outward, then closes again as the camera climbs past the crown.
+      // From the shore the forest stands in the dark; its dim trees are already seen from there; the giants and the floor come out as the camera nears them.
+      uniforms.uSight.value = motion.matches && lake < 1 ? 30 + 90 * phase(lake, forestFrom, 0.7) : 1e6;
+      uniforms.uSection.value = motion.matches ? phase(walk, 0.655, 0.69) * (1 - phase(walk, 0.83, 0.87)) : 0;
+      uniforms.uNetwork.value = Math.min(1, Math.max(0, (walk - 0.68) / 0.08));
+      // Soft focus and deeper fog while the camera is in among the roots, clearing for the wide view.
+      uniforms.uDepthBlur.value = uniforms.uSection.value * (1 - phase(walk, 0.715, 0.745));
+      uniforms.uFocus.value = camera.position.distanceTo(target);
+      // The grove walls the trail from the moment the forest forms; it flows in with the rest.
+      uniforms.uGroveReveal.value = 1;
+      // Leaves fill out into a dark canopy only while the bright lake sky is behind them; against
+      // the black forest sky they keep their own moonlit look.
+      uniforms.uNightSky.value = night.group.visible ? 1 - inForest : 0;
+      uniforms.uFogColor.value.copy(night.group.visible ? forestHaze(motion.matches ? lake : 1, forestFog) : deepFog);
+      // Client trees glow softly when the story turns to them: all three giants as the trail
+      // introduces the forest, then each giant in its own stretch.
+      const introGlow = 0.45 * phase(walk, 0.07, 0.13) * (1 - phase(walk, 0.26, 0.3));
+      forest.trees.forEach((tree, index) => {
+        const [start, end] = stages.giants[index];
+        let lit = Math.max(introGlow, phase(walk, start, start + 0.035) * (1 - phase(walk, end - 0.015, end + 0.01)));
+        if (index === heroGiant) lit = Math.max(lit, 0.5 * phase(walk, 0.78, 0.8) * (1 - phase(walk, 0.89, 0.92)));
+        tree.uTreeLit.value = motion.matches ? lit : 0;
+      });
       forest.uniforms.uOrbitProgress.value = progress;
       const home = globeRotation > Math.PI ? 2 * Math.PI : 0;
       const spin = orbit ? globeRotation + (home - globeRotation) * phase(progress, spinEnd, globeAligned) : 0;
@@ -361,19 +430,56 @@ export default function ForestScene({ onReady, introComplete }) {
           continue;
         }
         points.visible = !orbit;
-        if (kind === 7) points.visible = !orbit && (uniforms.uRain.value > 0 || uniforms.uSection.value > 0);
-        if (kind === 4) points.visible = !orbit && uniforms.uRootGrowth.value > 0 && uniforms.uSection.value > 0;
-        if (kind === 5 || kind === 6) points.visible = !orbit && uniforms.uGrowth.value > 0;
+        if (kind === 4) points.visible = !orbit && uniforms.uSection.value > 0;
         if (kind === 8) points.visible = !orbit && walk < 0.36 && motion.matches;
-        if (kind === 9) points.visible = !orbit && walk >= 0.405 && walk < 0.79;
         if (kind === 11) points.visible = !orbit && uniforms.uGroveReveal.value > 0;
       }
+      forest.cull(camera);
+      // The carved wood comes apart grain by grain when the canopy opens out into the map. When the
+      // ground opens, the roots in front of it come apart and the deep ones gather.
+      const whole = orbit ? 0 : uniforms.uCanopyArrival.value;
+      forest.walk.material.uniforms.uShow.value = whole;
+      forest.walk.material.uniforms.uEarth.value = uniforms.uSection.value;
+      forest.walk.meshes.forEach((mesh) => { mesh.visible = whole > 0; });
+      forest.underground.forEach((mesh) => { mesh.visible = !orbit && uniforms.uSection.value > 0; });
+      const formed = whole;
+      const gathered = motion.matches && lake < 1 ? phase(lake, forestFrom, forestFrom + 0.12) : 1;
+      for (const { wood, roots, crown, lit } of forest.carved) {
+        // The giants gather while they are still far off, once the forest is drawn.
+        const whole = gathered * formed;
+        wood.visible = crown.visible = roots.visible = whole > 0;
+        wood.material.uniforms.uShow.value = whole;
+        wood.material.uniforms.uEarth.value = uniforms.uSection.value;
+        roots.material.uniforms.uShow.value = whole;
+        roots.material.uniforms.uCut.value = uniforms.uSection.value;
+        wood.material.uniforms.uLit.value = roots.material.uniforms.uLit.value = lit.value;
+      }
       renderer.render(scene, camera);
+      const [heroStart, heroEnd] = stages.giants[heroGiant];
+      if (survey) survey.draw(camera, motion.matches && !orbit && outro === 0
+        ? Math.min(1, Math.max(0, (walk - heroStart - 0.018) / 0.032)) * (1 - phase(walk, heroEnd - 0.02, heroEnd - 0.004)) : 0);
+    }
+
+    // Everything is drawn once, unseen behind the opening screen, so its shaders and points are
+    // already on the graphics card and the way in from the lake runs without a hitch.
+    function warmUp() {
+      if (contextLost || !width || !height) return;
+      const before = [];
+      scene.traverse((object) => {
+        before.push([object, object.visible, object.frustumCulled]);
+        object.visible = true;
+        object.frustumCulled = false;
+      });
+      renderer.render(scene, camera);
+      before.forEach(([object, shown, culled]) => {
+        object.visible = shown;
+        object.frustumCulled = culled;
+      });
+      renderer.clear();
     }
 
     function applyResolution() {
-      const cap = mobile.matches || lowMemory ? 1.05 : 1.4;
-      const ratio = Math.min(window.devicePixelRatio || 1, cap) * resolution;
+      const ratio = picture.ratio(width, height);
       renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
       forest.uniforms.uPixelRatio.value = ratio;
@@ -385,6 +491,8 @@ export default function ForestScene({ onReady, introComplete }) {
       height = canvas.clientHeight;
       if (!width || !height || contextLost) return;
       camera.aspect = width / height;
+      aspect = camera.aspect;
+      if (survey) survey.resize(width, height);
       camera.fov = camera.aspect < 1 ? Math.min(75, 57 + (1 - camera.aspect) * 27) : 57;
       camera.updateProjectionMatrix();
       transitionCamera.projectionMatrix.copy(camera.projectionMatrix);
@@ -421,17 +529,10 @@ export default function ForestScene({ onReady, introComplete }) {
       pointer.lerp(mouse, blend);
       forest.uniforms.uPointer.value.copy(pointer);
       forest.uniforms.uPointerStrength.value += (pointerTarget - forest.uniforms.uPointerStrength.value) * blend;
-      frameTime += duration;
-      frames++;
-      if (frames === 90) {
-        if (frameTime / frames > 24 && resolution > 0.7) {
-          resolution = Math.max(0.7, resolution - 0.12);
-          detail = Math.max(0.72, detail - 0.1);
-          forest.setDensity(detail);
-          applyResolution();
-        }
-        frames = 0;
-        frameTime = 0;
+      if (picture.tooSlow(duration)) {
+        detail = Math.max(0.5, detail - 0.12);
+        forest.setDensity(detail);
+        applyResolution();
       }
       render();
       raf = window.requestAnimationFrame(frame);
@@ -444,7 +545,7 @@ export default function ForestScene({ onReady, introComplete }) {
     }
 
     function wake() {
-      if (!visible || document.hidden || contextLost) {
+      if (!visible || document.hidden || contextLost || (motion.matches && storyTime(playhead.progress).lake < forestFrom)) {
         stop();
       } else if (!motion.matches) {
         render();
@@ -469,19 +570,28 @@ export default function ForestScene({ onReady, introComplete }) {
       viewport.dataset.forestArrived = "";
       delete viewport.dataset.orbit;
       if (motion.matches) {
+        let previousFade = 0;
         scroll = gsap.to(playhead, {
           progress: 1,
           ease: "none",
           onUpdate: () => {
             if (!motion.matches) return;
-            const { progress, river, walk, outro } = storyTime(playhead.progress);
+            const { progress, lake, river, walk, outro } = storyTime(playhead.progress);
+            // Run the forest only once it can be seen behind the shore.
+            if (lake < forestFrom && raf) stop();
+            else if (lake >= forestFrom && !raf) wake();
             viewport.toggleAttribute("data-orbit", progress < orbitEnd);
-            viewport.style.setProperty("--forest-progress", String(walk));
+            // The headline belongs to the lake: it fades as the lake gives way to the forest.
+            const fade = Math.min(1, Math.max(0, lake - 0.35) / 0.45) * 0.0625;
+            if (fade !== previousFade) {
+              viewport.style.setProperty("--forest-progress", String(fade));
+              previousFade = fade;
+            }
             viewport.toggleAttribute("data-forest-arrived", outro === 0);
             // The story captions follow the same smoothed playhead as the camera.
-            viewport.dispatchEvent(new CustomEvent("forest-story", { detail: { progress, walk, river, outro } }));
+            viewport.dispatchEvent(new CustomEvent("forest-story", { detail: { progress, lake, walk, river, outro } }));
           },
-          scrollTrigger: { trigger: journey, start: "top top", end: "bottom bottom", scrub: 1.6 },
+          scrollTrigger: { trigger: journey, start: "top top", end: "bottom bottom", scrub: 0.8 },
         });
       } else {
         elapsed = 0;
@@ -518,6 +628,7 @@ export default function ForestScene({ onReady, introComplete }) {
 
     resize();
     configureMotion();
+    warmUp();
     onReady(true);
     const sizeObserver = new ResizeObserver(resize);
     sizeObserver.observe(canvas);
@@ -526,6 +637,7 @@ export default function ForestScene({ onReady, introComplete }) {
       wake();
     });
     viewObserver.observe(canvas);
+    const stopWatching = watchMouse();
     viewport.addEventListener("pointermove", move, { passive: true });
     viewport.addEventListener("pointerleave", leave);
     canvas.addEventListener("webglcontextlost", loseContext);
@@ -539,6 +651,7 @@ export default function ForestScene({ onReady, introComplete }) {
       scroll?.kill();
       sizeObserver.disconnect();
       viewObserver.disconnect();
+      stopWatching();
       viewport.removeEventListener("pointermove", move);
       viewport.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("webglcontextlost", loseContext);
@@ -549,11 +662,15 @@ export default function ForestScene({ onReady, introComplete }) {
       delete viewport.dataset.forestArrived;
       delete viewport.dataset.orbit;
       forest.dispose();
-      earthOccluder.geometry.dispose();
-      earthOccluder.material.dispose();
+      earth.dispose();
       renderer.dispose();
     };
-  }, [onReady, introComplete]);
+  }), [onReady, introComplete]);
 
-  return <canvas ref={canvasRef} className="forest-journey__canvas absolute inset-0 block size-full" aria-hidden="true" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className="forest-journey__canvas absolute inset-0 block size-full" aria-hidden="true" />
+      <canvas ref={surveyRef} className="absolute inset-0 block size-full" aria-hidden="true" />
+    </>
+  );
 }

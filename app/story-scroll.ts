@@ -1,17 +1,19 @@
 import { gsap } from "gsap";
-import { storyTime } from "./story-timeline";
-
-type Measure = "walk" | "river" | "outro";
+import type { Measure } from "./story-content";
+import { stages, storyTime } from "./story-timeline";
 
 /** The journey's chapters, each starting where the scene reaches that part of the story. */
 export const chapters: { label: string; measure: Measure; value: number }[] = [
-  { label: "Forest", measure: "walk", value: 0 },
-  { label: "River", measure: "river", value: 0.05 },
-  { label: "Seed", measure: "walk", value: 0.3 },
-  { label: "Growth", measure: "walk", value: 0.585 },
-  { label: "Canopy", measure: "walk", value: 0.9 },
+  { label: "Lake", measure: "lake", value: 0 },
+  { label: "Forest", measure: "walk", value: 0.001 },
+  { label: "Principles", measure: "river", value: 0.03 },
+  { label: "Clients", measure: "walk", value: stages.bank[0] + 0.005 },
+  { label: "Roots", measure: "walk", value: stages.roots[0] },
+  { label: "How we work", measure: "walk", value: stages.climb[0] },
+  { label: "Ways to work", measure: "walk", value: stages.clearing[0] },
   { label: "Wayanad", measure: "outro", value: 0.02 },
-  { label: "Space", measure: "outro", value: 0.29 },
+  { label: "World", measure: "outro", value: 0.29 },
+  { label: "Contact", measure: "outro", value: 0.8 },
 ];
 
 /** The scroll fraction (0–1 over the journey track) where the scene first reaches a value. */
@@ -39,31 +41,35 @@ export function journeyFraction() {
 
 let travel: gsap.core.Tween | undefined;
 
-/** Glides the page to a point in the journey; the scene plays through on the way. */
-export function scrollToFraction(fraction: number) {
+function letGo() {
+  travel?.kill();
+  travel = undefined;
+  for (const push of ["wheel", "touchstart", "keydown"]) window.removeEventListener(push, letGo);
+}
+
+/**
+ * Glides the page to a place in the journey, for the links that jump there. Otherwise the page
+ * scrolls freely, just as the browser does it, and the camera trails softly behind; any push of
+ * the visitor's own ends a glide at once.
+ */
+export function glideTo(fraction: number) {
   const track = journey();
   if (!track) return;
-  const target = track.offsetTop + fraction * (track.offsetHeight - window.innerHeight);
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  travel?.kill();
-  if (reduced) {
-    window.scrollTo(0, target);
+  letGo();
+  const goal = track.offsetTop + fraction * (track.offsetHeight - window.innerHeight);
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    window.scrollTo(0, goal);
     return;
   }
-  const scroller = { y: window.scrollY };
-  const screens = Math.abs(target - scroller.y) / window.innerHeight;
-  travel = gsap.to(scroller, {
-    y: target,
-    duration: Math.min(3.2, 0.8 + screens * 0.35),
-    ease: "power2.inOut",
-    onUpdate: () => window.scrollTo(0, scroller.y),
+  const page = { at: window.scrollY };
+  for (const push of ["wheel", "touchstart", "keydown"]) window.addEventListener(push, letGo, { passive: true });
+  travel = gsap.to(page, {
+    at: goal,
+    duration: Math.min(5, 1.2 + Math.abs(goal - page.at) / window.innerHeight * 0.45),
+    ease: "sine.inOut",
+    onUpdate: () => window.scrollTo(0, page.at),
+    onComplete: letGo,
   });
-  // A wheel or touch from the visitor takes over from the glide.
-  const stop = () => {
-    travel?.kill();
-    window.removeEventListener("wheel", stop);
-    window.removeEventListener("touchstart", stop);
-  };
-  window.addEventListener("wheel", stop, { passive: true, once: true });
-  window.addEventListener("touchstart", stop, { passive: true, once: true });
 }
+
+export const goToChapter = (chapter: number) => glideTo(chapterStarts[chapter]);
