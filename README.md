@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vonnue website
 
-## Getting Started
+One long page: a walk through the forest of Wayanad at night, drawn in particles, which tells what Vonnue does.
+Built with Next.js, React, three.js and GSAP.
 
-First, run the development server:
+## Run it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Before publishing:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npx eslint app
+npx tsc --noEmit
+npm run build
+```
 
-## Learn More
+`npm start` serves what was built.
 
-To learn more about Next.js, take a look at the following resources:
+## Publish it
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Set `NEXT_PUBLIC_SITE_URL` to the address of the site, such as `https://vonnue.com`, before building. Shared links, the
+sitemap and search results are made from it. Without it the address comes from Vercel, or else is `https://vonnue.com`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Where things are
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `app/misty-hill/` the opening on the hill; its words are in `lines.js`.
+- `app/glow-forest/` the forest; its words are in `story.ts`, the way of the camera in `journey.js`, and the seven
+  places for the services in `stations.js` (where they are) and `works.js` (what is drawn there).
+- `app/story-scroll.ts` the scrolling: each turn of the wheel, swipe or key goes on to the next stop.
+- `app/site.ts` the title, the description and the address.
+- `VONNUE_SITE_COPY.md` every word on the site. `VONNUE_SCRIPT_WAYANAD.md` the script, with sources for its facts.

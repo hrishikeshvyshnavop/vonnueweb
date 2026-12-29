@@ -1,11 +1,10 @@
-// The master switch for the words over the scenes: the headline, story captions, chapter names,
-// weather and scroll notes, and the data labels on the hero tree. Off for now, so the pictures
-// stand alone; set it to true to bring every one of them back.
+// The master switch for the words over the scenes: the story in glow-forest/story.ts, and the scroll
+// and weather notes at its start. Set to false, only the newer words show (`spoken` in glow-forest/story.ts).
 export const showText: boolean = false;
 
-// The opening screen with the wordmark and the Enter buttons. Off for now: a plain preloader
-// covers the page while the scenes load, then opens on the lake by itself, silent until the
-// visitor turns the sound on in the header.
+// The opening screen with the wordmark and the two Enter buttons, with and without audio. Off for
+// now: the preloader's single line stands in for it, and any key, click or tap goes in, silent
+// until the visitor turns the sound on in the header.
 export const showEnterScreen: boolean = false;
 
 // The diagram over the glowing tree: white nodes joined by lines, with small pictures of its wood.

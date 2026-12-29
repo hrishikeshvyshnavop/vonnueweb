@@ -1,29 +1,53 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Figtree, Inter_Tight } from "next/font/google";
+import { contactEmail } from "./glow-forest/story";
+import { siteDescription, siteTitle, siteUrl } from "./site";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// The typeface of the whole site, except the preloader and the large titles.
+const site = Figtree({
+  variable: "--font-site",
   subsets: ["latin"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+// Those are set thin, close to the Helvetica Neue Thin of naya-studio-dubai.webflow.io.
+const thin = Inter_Tight({
+  variable: "--font-thin",
   subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Vonnue | Technology Partner",
-  description: "Advisory, design and engineering for startups and enterprises.",
+  metadataBase: new URL(siteUrl),
+  title: siteTitle,
+  description: siteDescription,
+  alternates: { canonical: "/" },
+  openGraph: { type: "website", siteName: "Vonnue", locale: "en_GB", url: "/", title: siteTitle, description: siteDescription },
+  twitter: { card: "summary_large_image", title: siteTitle, description: siteDescription },
 };
+
+export const viewport: Viewport = { themeColor: "#000000", colorScheme: "dark" };
+
+// For search engines: who this is.
+const organisation = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "Vonnue",
+  url: siteUrl,
+  logo: new URL("/vonnue-logo.svg", siteUrl).href,
+  description: siteDescription,
+  email: contactEmail,
+});
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${site.variable} ${thin.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: organisation }} />
         {children}
       </body>
     </html>

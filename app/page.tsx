@@ -1,69 +1,46 @@
-import { Inter, Michroma } from "next/font/google";
-import { Suspense } from "react";
-import DecryptedText from "./DecryptedText";
-import ForestHeadline from "./forest-headline";
+import { Suspense, type CSSProperties } from "react";
 import HeroScene from "./hero-scene";
 import SiteHeader from "./site-header";
-import StoryCaptions from "./story-captions";
+import SoundButton from "./sound-button";
 import { showText } from "./story-text";
+import { walkWay } from "./glow-forest/story";
+import StoryWords from "./glow-forest/story-words";
 import WalkProgress from "./glow-forest/walk-progress";
+import { lead, pace } from "./misty-hill/lines";
 import WeatherWidget from "./weather-widget";
 
-// Display type: a wide uppercase face in the spirit of Hashgraph Ventures' headlines.
-const display = Michroma({
-  subsets: ["latin"],
-  weight: "400",
-  display: "swap",
-  variable: "--font-display",
-});
-
-const body = Inter({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-body",
-});
-
-function JourneyCopy() {
+// Where this is, and the weather there now.
+function PlaceNote() {
   return (
-    <>
-      <section
-        aria-labelledby="hero-title"
-        className="forest-journey__copy flex flex-1 flex-col items-center justify-end px-[max(1.25rem,4.5vw)] pt-10 pb-[max(2rem,7svh)] text-center"
-      >
-        <ForestHeadline />
-      </section>
-      <div className="forest-journey__details absolute right-[max(1.25rem,4.5vw)] bottom-[max(2rem,7svh)] hidden text-right text-label font-bold text-[#eeeeee] uppercase sm:grid sm:gap-3">
-        <p className="flex items-center justify-end gap-3 leading-tight">
-          <span>Scroll down to<br />discover more</span>
-          <span aria-hidden="true" className="h-7 w-px bg-[#eeeeee]/70" />
-        </p>
-        <p className="text-[#8fa3b8]">
-          <DecryptedText
-            text="WAYANAD, KERALA"
-            animateOn="inViewHover"
-            sequential
-            speed={40}
-            characters="ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%&*+"
-          />
-          <span className="mx-2">·</span>
-          <Suspense fallback={null}>
-            <WeatherWidget />
-          </Suspense>
-        </p>
-      </div>
-    </>
+    <p>
+      Wayanad, Kerala{" "}
+      <Suspense fallback={null}>
+        <WeatherWidget />
+      </Suspense>
+    </p>
   );
 }
 
 export default function Home() {
   return (
-    <main className={`forest-journey ${display.variable} ${body.variable} bg-[#000209] text-[#eeeeee]`}>
+    <main
+      className="forest-journey bg-black text-[#eeeeee]"
+      style={{ "--lead-screens": lead * pace, "--journey-screens": walkWay.long * pace } as CSSProperties}
+    >
       <div className="forest-journey__viewport relative isolate flex min-h-svh flex-col">
+        <h1 id="hero-title" className="sr-only">Vonnue. We build what lasts.</h1>
         <HeroScene titleFontClassName="" />
-        {showText ? <JourneyCopy /> : <h1 className="sr-only">Vonnue. We build what lasts.</h1>}
-        {showText && <StoryCaptions fontClassName="" />}
+        {/* Without the scroll story there is no misty hill to say this. */}
+        {!showText && (
+          <div className="still-words">
+            <p className="hero__title">We build what lasts</p>
+            <p className="moment__body">Turning early momentum into durable adoption, revenue, and long-term ecosystem value.</p>
+          </div>
+        )}
+        <StoryWords place={showText ? <PlaceNote /> : null} />
         <WalkProgress />
         <SiteHeader />
+        <SoundButton />
       </div>
     </main>
   );

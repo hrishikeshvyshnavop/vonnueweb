@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #000;
+  --foreground: #eee;
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-site);
 }
 
 /*
@@ -30,28 +30,20 @@
   /* Also capped by height: on short, wide screens the caption must stay in the bottom of the
      screen, clear of the space station in the opening frame (about 43–58% down). */
   --text-heading: clamp(1.75rem, min(1.467rem + 2.37vw, 5.6svh), 3.6rem);
-  /* Display type is wide (Michroma), so it runs smaller than a condensed face would. */
   --text-title: clamp(1.3rem, 0.95rem + 1.55vw, 2.35rem);
   --text-display: clamp(1.6rem, 1.05rem + 2.45vw, 3.25rem);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-site), system-ui, sans-serif;
 }
 
 .forest-journey__scene {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 54% 39%, #050d24, #020714 45%, #000209 80%);
+  background: #000;
 }
 
 .lake-scene {
@@ -74,21 +66,57 @@ body {
     linear-gradient(90deg, #000209ae, transparent 57%);
 }
 
-/* Without words to read there is nothing to shade the picture for, only a soft vignette. */
+/* One even shade over the whole picture, so that the words stand out. The misty hill has the same (misty-hill.css). */
+.forest-journey {
+  --shade: 0.42;
+}
+
 .forest-journey__scene[data-plain]::after {
-  background: radial-gradient(ellipse at 50% 48%, transparent 55%, #00020980 115%);
+  background: rgb(0 0 0 / var(--shade));
+}
+
+/* What is written over the giant tree (glow-forest/nodes.js), clear of the shade. */
+.tree-nodes {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+/* Said here only where the misty hill, which says it otherwise, is not shown. */
+.still-words {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .still-words {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    min-height: 100svh;
+    padding: 6rem 1.25rem;
+    text-align: center;
+  }
+}
+
+/* Until the visitor comes among the trees, the hill's own shade lies over both. */
+.forest-journey__viewport:has(.misty-hill:not([data-arrived])) .forest-journey__scene[data-plain]::after {
+  background: none;
 }
 
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .forest-journey {
     overflow-anchor: none;
-    min-height: 1000svh; /* one screen, and nine of walking (see glow-forest/scene.jsx) */
+    min-height: calc((var(--lead-screens) + var(--journey-screens)) * 100svh + 100lvh); /* one screen, those of the misty hill (misty-hill/lines.js) and those of travelling (glow-forest/journey.js) */
   }
 
   .forest-journey__viewport {
     position: sticky;
     top: 0;
-    height: 100svh;
+    height: 100lvh; /* also behind where a phone's address bar has been; what is written keeps to 100svh */
     overflow: clip;
     --forest-progress: 0;
     --forest-copy-opacity: clamp(0, calc(1 - var(--forest-progress) * 16), 1);
@@ -140,7 +168,51 @@ body {
    --------------------------------------------------------------------------------------- */
 
 .forest-journey {
-  font-family: var(--font-body), system-ui, sans-serif;
+  font-family: var(--font-site), system-ui, sans-serif;
+}
+
+/* The pages for when something is not there. */
+.quiet-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  min-height: 100svh;
+  padding: 2rem 1.25rem;
+  background: radial-gradient(ellipse 60% 55% at 50% 50%, #02141b, #000 100%);
+  color: #fff;
+  text-align: center;
+}
+
+.quiet-page h1 {
+  font-family: var(--font-thin), system-ui, sans-serif;
+  font-size: clamp(1.875rem, 1.3rem + 2.4vw, 4.25rem);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.quiet-page p {
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+.quiet-page :is(a, button) {
+  padding: 0.8rem 1.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: #6fe4f5;
+  color: #00161c;
+  font-size: 1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quiet-page :is(a, button):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
 }
 
 /* The page chrome waits for the intro, then eases in. */
@@ -180,51 +252,79 @@ body {
   filter: brightness(0) invert(1);
 }
 
-.site-header__sound {
+.site-header__links {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.4rem 0;
-  border: 0;
-  background: none;
+  height: calc(clamp(6.5rem, 5.5rem + 3vw, 9rem) * 68 / 418); /* as high as the logo, so that it stands exactly where the misty hill has it */
+  padding-right: calc(1.25rem + clamp(1rem, 2.2vw, 2.25rem)); /* room for the sound switch */
+}
+
+.site-header__contact {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   color: #eeeeee;
   font-size: var(--text-label);
   font-weight: 700;
   text-transform: uppercase;
-  cursor: pointer;
 }
 
-.site-header__sound svg {
-  width: 1.6rem;
-  height: 0.6rem;
+/* A small light that breathes beside the link. */
+.site-header__contact::before {
+  content: "";
+  width: 0.4rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #bff2ff;
+  box-shadow: 0 0 0.6rem #5fd4ff;
+  animation: contact-light 2.4s ease-in-out infinite;
+}
+
+@keyframes contact-light {
+  50% { opacity: 0.35; }
+}
+
+/* The sound switch: an icon in the corner, level with the logo, on the preloader, the hill and in the forest alike. */
+.sound-button {
+  position: fixed;
+  z-index: 51; /* over the preloader too */
+  top: calc(max(1.25rem, 4svh) + clamp(6.5rem, 5.5rem + 3vw, 9rem) * 34 / 418);
+  right: calc(max(1.25rem, 4.5vw) - 0.75rem); /* the icon itself lines up with the edge of the page */
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  translate: 0 -50%;
+  transition: background-color 0.3s ease;
+}
+
+.sound-button:hover {
+  background-color: rgb(191 242 255 / 0.12);
+}
+
+.sound-button svg {
+  width: 1.5rem;
   overflow: visible;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-/* Off: a flat line. On: the line ripples into a moving wave. */
-.site-header__sound path {
-  transform-origin: center;
-  scale: 1 0.02;
-  transition: scale 0.4s ease;
+@media (scripting: none) {
+  .sound-button {
+    display: none;
+  }
 }
 
-.site-header__sound svg[data-on] path {
-  scale: 1 1;
-  animation: sound-wave 1.1s linear infinite;
-}
-
-@keyframes sound-wave {
-  to { translate: -16px 0; }
-}
-
-.site-header__sound svg[data-on] {
-  clip-path: inset(0 0 0 0);
-}
-
-.site-header__sound:focus-visible,
+.sound-button:focus-visible,
+.site-header__contact:focus-visible,
 .site-header__logo:focus-visible {
   outline: 1px solid #b7c6d4;
   outline-offset: 4px;
@@ -363,7 +463,7 @@ body {
 
 /* Titles: wide uppercase on two lines, the second set in from the first. */
 .story-title {
-  font-family: var(--font-display), sans-serif;
+  font-family: var(--font-site), system-ui, sans-serif;
   font-weight: 400;
   line-height: 1.12;
   letter-spacing: -0.01em;

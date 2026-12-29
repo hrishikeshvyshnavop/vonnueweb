@@ -1,21 +1,19 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import { glideTo } from "./story-scroll";
-import { onSoundChange, setSound, setSoundStory, soundEnabled } from "./sound";
+import { setSoundStory } from "./sound";
 
 /**
- * The page chrome along the top: the Vonnue logo on the left and the sound switch on the
- * right. It also passes the walk on to the sound, which follows it.
+ * The page chrome along the top: the Vonnue logo on the left and Contact on the
+ * right, beside the sound switch (sound-button.tsx). It also passes the walk on to the sound, which follows it.
  */
 export default function SiteHeader() {
-  const on = useSyncExternalStore(onSoundChange, soundEnabled, () => false);
-
   useEffect(() => {
     const viewport = document.querySelector(".forest-journey__viewport");
     const onStory = (event: Event) => {
-      const { walk = 0, pace = 0 } = (event as CustomEvent<{ walk?: number; pace?: number }>).detail;
-      setSoundStory(walk, pace);
+      const { walk = 0, pace = 0, river = 0, below = 0 } = (event as CustomEvent<{ walk?: number; pace?: number; river?: number; below?: number }>).detail;
+      setSoundStory(walk, pace, river, below);
     };
     viewport?.addEventListener("forest-story", onStory);
     return () => {
@@ -32,17 +30,14 @@ export default function SiteHeader() {
         {/* eslint-disable-next-line @next/next/no-img-element -- a small inline SVG logo */}
         <img src="/vonnue-logo.svg" alt="" width={418} height={68} />
       </a>
-      <button
-        type="button"
-        className="site-header__sound"
-        aria-pressed={on}
-        onClick={() => setSound(!on)}
-      >
-        <span>Sound {on ? "on" : "off"}</span>
-        <svg viewBox="0 0 32 10" aria-hidden="true" data-on={on || undefined}>
-          <path d="M0 5 Q 4 0 8 5 T 16 5 T 24 5 T 32 5" />
-        </svg>
-      </button>
+      <div className="site-header__links">
+        <a href="#contact" className="site-header__contact" onClick={(event) => {
+          event.preventDefault();
+          glideTo(1);
+        }}>
+          Contact
+        </a>
+      </div>
     </header>
   );
 }

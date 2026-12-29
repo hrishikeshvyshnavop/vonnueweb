@@ -1,31 +1,36 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
+import { PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { afterMount } from "../after-mount";
+import { inSteps, pause } from "../in-steps";
 import { lookAround, watchMouse } from "../look-around";
 import { createPictureSize } from "../picture-size";
+import { approach, placeBeforeForest } from "../misty-hill/approach";
+import { distance, hillAt, hillEnd } from "../misty-hill/hill";
+import { createTrail, signalTrail } from "../misty-hill/trail";
 import { journeyFraction } from "../story-scroll";
-import { createArrival, loadLogo } from "./arrival";
 import { createTrees } from "./trees";
 import { createGround } from "./ground";
-import { heightAt, pathAt, walkLength } from "./valley";
+import { createMist } from "./mist";
+import { createRiver } from "./river";
+import { createMushrooms } from "./mushrooms";
+import { sendSignal, signalUniforms } from "./signals";
+import { heightAt } from "./valley";
+import { createWorks } from "./works";
+import { createGiant } from "./giant";
+import { createNodes, develop, views } from "./nodes";
+import { aheadAt, asideAt, climbAt, giantAt, placeView, toView, worksAt } from "./journey";
 
-// A night forest made only of particles: the visitor walks along a valley between tall dark trunks,
-// under glowing leaves, over ground drawn in fine chains of light. Scrolling is walking.
+// A night forest made of particles: the visitor walks along a valley between tall dark trunks, under glowing leaves,
+// over ground drawn in fine chains of light, until a river comes in from the side and carries the view on. Scrolling is walking.
 
-// How long the forest takes to gather once the preloader goes, and how long it waits, in seconds.
-const gathers = 4.6;
-const waits = 0.9;
-
-/** @param {{ open: boolean, onReady: () => void }} props `open` lets the visitor in from the preloader. */
-export default function GlowForest({ open, onReady }) {
+/** @param {{ onReady: () => void }} props */
+export default function GlowForest({ onReady }) {
   const canvasRef = useRef(null);
-  const openRef = useRef(open);
+  const nodesRef = useRef(null);
 
-  useEffect(() => { openRef.current = open; }, [open]);
-
-  useEffect(() => afterMount(() => {
+  useEffect(() => afterMount(() => inSteps(function* () {
     const canvas = canvasRef.current;
     const viewport = canvas?.closest(".forest-journey__viewport");
     if (!canvas || !viewport) return;
@@ -33,6 +38,7 @@ export default function GlowForest({ open, onReady }) {
     try {
       renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     } catch {
+      approach.built = true;
       onReady();
       return;
     }
@@ -43,45 +49,74 @@ export default function GlowForest({ open, onReady }) {
     const uTime = { value: 0 };
     const uHeight = { value: 900 };
     const uOpen = { value: still.matches ? 1 : 0 };
-    const logo = loadLogo();
-    let arrival;
-    let opened = 0;
+    // The ground and the trees behind it stay while the giant is looked at.
+    const uStay = { value: uOpen.value };
     const scene = new Scene();
     const camera = new PerspectiveCamera(54, 1, 0.08, 120);
-    const ground = createGround({ uTime, uHeight, uOpen, density: small ? 0.5 : 1 });
-    const trees = createTrees({ uTime, uHeight, uOpen });
-    scene.add(ground.group, trees.group);
+    const ground = yield* createGround({ uTime, uHeight, uOpen: uStay, density: small ? 0.5 : 1 });
+    const trees = yield* createTrees({ uTime, uHeight, uOpen: uStay });
+    const giant = yield* createGiant({ uTime, uHeight, density: small ? 0.5 : 1 });
+    const mist = createMist({ uTime });
+    const works = yield* createWorks({ uTime, uHeight });
+    const nodes = createNodes(nodesRef.current, giant);
+    const river = createRiver({ uTime, uHeight, uOpen, density: small ? 0.5 : 1 });
+    yield;
+    const mushrooms = createMushrooms({ uTime, uHeight, uOpen, density: small ? 0.6 : 1 });
+    yield;
+    const trail = createTrail({ uTime, uHeight, density: small ? 0.6 : 1, forest: true });
+    yield;
+    scene.add(ground.group, trees.group, giant.group, mist.group, works.group, river.points, mushrooms.points, trail.points);
 
     const look = new Vector3();
     let raf = 0;
     let last = 0;
     let walked = journeyFraction();
     let pace = 0;
+    let at = { ahead: 0, afloat: 0, rising: 0 };
     let told = 0;
     let width = 0;
     let height = 0;
 
     const place = (fraction) => {
-      const ahead = fraction * walkLength;
-      // A little rise and fall and sway, in step with the walk.
-      const x = pathAt(ahead) + Math.sin(ahead * 0.9) * 0.03;
-      const y = heightAt(x, ahead);
-      camera.position.set(x, y + 1.62 + Math.sin(ahead * 1.8) * 0.018 + Math.sin(uTime.value * 0.5) * 0.012, -ahead);
-      const on = ahead + 11;
-      // At the end of the walk the view lifts to the crowns.
-      const end = Math.max(0, (fraction - 0.88) / 0.12);
-      look.set(pathAt(on) * 0.8 + x * 0.2, heightAt(pathAt(on), on) * 0.5 + y * 0.5 + 3.1 + end * end * (3 - 2 * end) * 5, -on);
+      const at = placeView(fraction, uTime.value, camera.position, look, camera.aspect < 1 ? 1.45 : 1);
       camera.lookAt(look);
-      return ahead;
+      if (still.matches || approach.go === 1) return at;
+      // Still on the way down from the misty hill.
+      placeBeforeForest(camera, approach.go, uTime.value);
+      return { ...at, ahead: -camera.position.z };
     };
     const draw = () => {
       if (!width || !height) return;
-      const ahead = place(walked);
+      at = place(walked);
+      const { ahead } = at;
+      const { near: visiting, last: night, grown } = worksAt(walked);
+      // Beside the seven places there are words, so what is seen moves over for them: to the left, or up where the picture is narrow.
+      const [across, up] = width / height >= 1.5 ? [0.13, 0] : [0, 0.12];
+      if (visiting * (1 - night) > 0.001) camera.setViewOffset(width, height, across * visiting * (1 - night) * width, up * visiting * (1 - night) * height, width, height);
+      else if (camera.view?.enabled) camera.clearViewOffset();
+      works.update(ahead, grown);
       if (!still.matches) lookAround(camera);
       camera.updateMatrixWorld();
       ground.update(ahead, small ? 0.6 : 1);
+      // Beside the giant the trees step back a little, and at the end they glow the brighter.
+      const { near, form } = asideAt(walked);
+      trees.glow(1 - 0.68 * near + 0.25 * at.rising - 0.5 * visiting * (1 - night) + 0.35 * night);
+      const climb = climbAt(walked);
+      const [clear, lit] = [Math.min(1, form / 0.43), (1 - climb.under) ** 1.5];
+      // Seen from close by, each part of the giant stands out from them the more.
+      trees.clear(clear, lit * (1 - 0.4 * climb.into));
+      ground.light(lit, near, clear);
+      mist.update(clear * lit * (1 - 0.45 * climb.into));
+      giant.update(ahead, near, form, climb);
       trees.update(camera);
+      river.update(ahead);
+      mushrooms.update(ahead);
+      trail.update(still.matches ? 1 : approach.go, Math.max(0, ahead));
+      // While the giant shows its colours only the trees behind it are left; under the ground, nothing.
+      ground.group.visible = trees.group.visible = lit > 0;
+      if (form > 0.45) river.points.visible = mushrooms.points.visible = trail.points.visible = false;
       renderer.render(scene, camera);
+      nodes.draw(camera, asideAt(walked).nodes, climb);
     };
     const applySize = () => {
       const ratio = picture.ratio(width, height);
@@ -97,6 +132,7 @@ export default function GlowForest({ open, onReady }) {
       camera.fov = camera.aspect < 1 ? 66 : 54;
       camera.updateProjectionMatrix();
       applySize();
+      nodes.resize(width, height);
       draw();
     };
     const frame = (now) => {
@@ -106,31 +142,55 @@ export default function GlowForest({ open, onReady }) {
       last = now;
       const step = Math.min(duration, 50) / 1000;
       uTime.value += step;
-      if (openRef.current && uOpen.value < 1) {
-        if (!opened) {
-          arrival = createArrival({ viewport, logo, ahead: walked * walkLength, uTime, uHeight });
-          if (arrival) scene.add(arrival.points);
-        }
-        opened += step;
-        uOpen.value = Math.min(1, Math.max(0, opened - waits) / gathers);
-        if (arrival?.update(step, uHeight.value / height)) {
-          scene.remove(arrival.points);
-          arrival.dispose();
-          arrival = undefined;
-        }
-      }
+      signalUniforms.uNow.value = now / 1000;
+      // It gathers, grain by grain, as the visitor comes down to it (see gathering.js).
+      // Before the giant all but the trees behind it scatter again, and come back as the walk goes on.
+      uStay.value = Math.min(1, Math.max(0, (approach.go - 0.1) / 0.8));
+      uOpen.value = uStay.value * (1 - Math.min(1, asideAt(walked).form / 0.43));
       // The page scrolls freely, and the walk trails softly behind it.
       const before = walked;
       walked += (journeyFraction() - walked) * (1 - Math.exp(-step * 5));
+      approach.walked = walked;
       // The sound follows how far the walk has come, and how fast it goes.
-      pace += (Math.min(1, Math.abs(walked - before) * walkLength / step / 7) - pace) * (1 - Math.exp(-step * 3));
+      pace += (Math.min(1, Math.abs(aheadAt(walked) - aheadAt(before)) / step / 7) - pace) * (1 - Math.exp(-step * 3));
       if (now - told > 200) {
         told = now;
-        viewport.dispatchEvent(new CustomEvent("forest-story", { detail: { walk: walked, pace } }));
+        viewport.dispatchEvent(new CustomEvent("forest-story", { detail: { walk: walked, pace, river: at.afloat, below: climbAt(walked).under } }));
       }
-      if (picture.tooSlow(duration)) applySize();
-      draw();
+      // Under the misty hill there is nothing to see yet.
+      if (!viewport.hasAttribute("data-covered")) {
+        if (picture.tooSlow(duration)) applySize();
+        draw();
+      }
       raf = requestAnimationFrame(frame);
+    };
+    // A click sends a signal out from the place it points at (see signals.js).
+    const ray = new Raycaster();
+    const signal = (event) => {
+      if (still.matches || viewport.hasAttribute("data-covered") || event.target.closest?.("a, button")) return;
+      const box = canvas.getBoundingClientRect();
+      const [x, y] = [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height];
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      ray.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), camera);
+      const climbing = climbAt(walked);
+      const hanging = climbing.under > 0.5;
+      const floorAt = ({ x, z }) => (-z < hillEnd - distance ? hillAt(x, distance - z) : heightAt(x, -z));
+      const spot = new Vector3();
+      let hit = false;
+      for (let away = 0.6; away < 15 && !hit && !hanging; away += 0.12) {
+        ray.ray.at(away, spot);
+        hit = spot.y <= floorAt(spot) + 0.05;
+      }
+      // Among the roots of the giant it starts as deep in the picture as they hang.
+      if (hanging) ray.ray.at(Math.max(3, climbing.away - 2), spot);
+      // Up in the leaves or the dark: it starts from the ground beneath.
+      else if (!hit) {
+        ray.ray.at(8, spot);
+        spot.y = floorAt(spot);
+      }
+      sendSignal(spot);
+      if (!hanging) signalTrail(spot.x, -spot.z);
+      viewport.dispatchEvent(new CustomEvent("forest-signal", { detail: { under: hanging } }));
     };
     const wake = () => {
       if (raf || document.hidden || still.matches) return;
@@ -138,7 +198,7 @@ export default function GlowForest({ open, onReady }) {
       raf = requestAnimationFrame(frame);
     };
 
-    // Everything is drawn once, unseen behind the preloader, so it is already on the graphics card
+    // Everything is drawn once, while still dark, so it is already on the graphics card
     // and nothing holds up the walk.
     const warmUp = () => {
       const before = [];
@@ -155,27 +215,72 @@ export default function GlowForest({ open, onReady }) {
       });
     };
 
+    // The graphics card gets its programs ready by itself in the meantime.
+    yield renderer.compileAsync(scene, camera);
     resize();
+    yield pause();
     warmUp();
+    yield pause();
+    // The close views of the giant for the small windows, taken in a corner of the picture while it is still dark.
+    const prints = [];
+    const eye = new PerspectiveCamera(46, 1, 0.08, 120);
+    const [open, stay, tall] = [uOpen.value, uStay.value, uHeight.value];
+    for (let index = 0; index < views.count && width && height; index++) {
+      const ratio = renderer.getPixelRatio();
+      const side = Math.min(views.size, Math.floor(height * ratio));
+      const [turn, up, foot] = [toView + 0.55 * Math.sin(index * 2.4), [1.4, 7, 12, 17][index], heightAt(giantAt.x, giantAt.ahead)];
+      eye.position.set(giantAt.x + Math.cos(turn) * 8.5, foot + 1.6 + up * 0.75, -giantAt.ahead + Math.sin(turn) * 8.5);
+      eye.lookAt(giantAt.x, foot + up, -giantAt.ahead);
+      if (index > 1) {
+        // Out among the leaves, not at the trunk.
+        const { x, y, z } = giant.spots[index].at;
+        eye.position.set(giantAt.x + x + Math.cos(toView) * 6.5, foot + y - 1, -giantAt.ahead + z + Math.sin(toView) * 6.5);
+        eye.lookAt(giantAt.x + x, foot + y, -giantAt.ahead + z);
+      }
+      eye.updateMatrixWorld();
+      [uOpen.value, uStay.value, uHeight.value] = [1, 1, side];
+      giant.update(giantAt.ahead - 6, 1);
+      trees.update(eye);
+      ground.update(giantAt.ahead - 6, 1);
+      renderer.setViewport(0, 0, side / ratio, side / ratio);
+      renderer.render(scene, eye);
+      prints.push(develop(canvas, 0, canvas.height - side, side));
+      yield pause();
+    }
+    [uOpen.value, uStay.value, uHeight.value] = [open, stay, tall];
+    if (width && height) renderer.setViewport(0, 0, width, height);
+    nodes.prints(prints);
     draw();
     wake();
+    approach.built = true;
     onReady();
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     const stopWatching = watchMouse();
     document.addEventListener("visibilitychange", wake);
+    window.addEventListener("click", signal);
     return () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
       stopWatching();
       document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("click", signal);
       scene.traverse((object) => {
         object.geometry?.dispose();
         object.material?.dispose();
       });
       renderer.dispose();
     };
-  }), [onReady]);
+  }, () => {
+    // Whatever broke off, the words go on without the picture.
+    approach.built = true;
+    onReady();
+  })), [onReady]);
 
-  return <canvas ref={canvasRef} className="glow-forest block h-full w-full" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className="glow-forest block h-full w-full" />
+      <canvas ref={nodesRef} className="tree-nodes" />
+    </>
+  );
 }

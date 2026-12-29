@@ -3,7 +3,9 @@ import {
   Matrix4, MeshBasicMaterial, Points, Quaternion, ShaderMaterial, Sphere, Vector3,
 } from "three";
 import { gathering } from "./gathering";
-import { forestLength, heightAt, pathAt, seeded } from "./valley";
+import { hidesStation } from "./stations";
+import { behindGiant, giantAt, hidesGiant, toView } from "./journey";
+import { forestLength, fromRiver, heightAt, pathAt, seeded } from "./valley";
 
 // The trees, all particles: tall straight trunks, almost black, with only their edges picked out in
 // grains, and high above, layer on layer of beech leaves, every leaf nothing but a few fine dots of teal light in the shape of a leaf.
@@ -28,7 +30,7 @@ function shuffle(list, random) {
  * plane, and small leaves along each. A leaf is six fine dots: its stalk, its two broad sides, its
  * middle and its tip, brightest at the tip; black between them hides the leaves behind. `add` takes each grain.
  */
-function leafSpray(add, random, { root, out, side, long, light, height }) {
+export function leafSpray(add, random, { root, out, side, long, light, height }) {
   const spot = new Vector3();
   const rise = 0.1 + random() * 0.2;
   const droop = 0.62 + random() * 0.4;
@@ -88,7 +90,9 @@ function growTree(kind) {
   const core = { position: [], index: [] };
   const arms = { position: [], index: [] };
   const sides = 9;
-  const rings = [-0.8, 0, 0.35, 1.1, 4, 7, 10, 13, 16, 19, 22, tall];
+  // It ends among its topmost leaves, so that no bare tip stands out against the sky.
+  const tip = tall * 0.925;
+  const rings = [-0.8, 0, 0.35, 1.1, 4, 7, 10, 13, 16, 19, 22, tip];
   rings.forEach((y, ring) => {
     middle(y, at);
     for (let side = 0; side < sides; side++) {
@@ -126,7 +130,8 @@ function growTree(kind) {
       const y = from + long * (grain + random() * 0.5) / 16;
       const round = turn + Math.sin(y * 1.7 + run) * 0.07;
       middle(y, at);
-      bark.push({ x: at.x + Math.cos(round) * girth(y), y, z: at.z + Math.sin(round) * girth(y), a: round, b: light, c: random() });
+      const chance = random();
+      if (y < tip) bark.push({ x: at.x + Math.cos(round) * girth(y), y, z: at.z + Math.sin(round) * girth(y), a: round, b: light, c: chance });
     }
   }
 
@@ -175,10 +180,20 @@ function growTree(kind) {
   return { core: solid(core), arms: solid(arms), bark: shuffle(bark, random), storeys: storeys.map((own) => ({ grains: own.flatMap((tier) => shuffle(tier, random)), tiers: own.map((tier) => tier.length) })) };
 }
 
+/** From how far behind the giant on the trees stay while it is looked at, in metres. */
+const staying = 9;
+
 const instanced = `
   ${gathering}
+  uniform float uClear; // how far the trees before and beside the giant have gone
+  uniform float uLit;
   attribute vec4 stand; // where the tree stands, and its size
-  attribute vec4 trait; // its turn, girth, light and seed
+  attribute vec4 trait; // its turn, girth, light (below 0: it stands only behind the giant) and seed
+  float gatheredTree(float away, float height, float seed) {
+    float behind = dot(vec2(stand.x, -stand.z) - vec2(${giantAt.x.toFixed(3)}, ${giantAt.ahead.toFixed(3)}), vec2(${(-Math.cos(toView)).toFixed(4)}, ${Math.sin(toView).toFixed(4)}));
+    float open = trait.z < 0.0 ? uClear : 1.0 - uClear * step(behind, ${staying.toFixed(1)});
+    return gatheredBy(uOpen * open, away, height, seed);
+  }
   vec3 planted(vec3 p, float girth) {
     float c = cos(trait.x);
     float s = sin(trait.x);
@@ -196,7 +211,8 @@ const barkVertex = `
   ${instanced}
   void main() {
     vec3 world = planted(position, trait.y);
-    vec4 view = viewMatrix * vec4(world, 1.0);
+    float here = gatheredTree(distance(world, cameraPosition), position.y / 26.0, grain.z);
+    vec4 view = viewMatrix * vec4(here < 1.0 ? flown(world, here, scatter(position + trait.w)) : world, 1.0);
     float away = -view.z;
     vec3 facing = vec3(cos(grain.x) * cos(trait.x) + sin(grain.x) * sin(trait.x), 0.0, sin(grain.x) * cos(trait.x) - cos(grain.x) * sin(trait.x));
     float front = dot(facing, normalize(vec3(cameraPosition.x - world.x, 0.0, cameraPosition.z - world.z)));
@@ -208,7 +224,7 @@ const barkVertex = `
     vLight = vec3(0.03, 0.20, 0.23) * grain.y * (0.05 + 0.75 * edge + 0.5 * foot + 0.42 * air) * exp(-max(0.0, away - 6.0) * 0.032);
     // Now and then a single grain catches the light.
     vLight *= 1.0 + 3.0 * step(0.975, grain.z) * (0.6 + 0.4 * sin(uTime + grain.z * 700.0));
-    vLight *= gathered(away, position.y / 26.0, grain.z);
+    vLight *= kindled(here) * uLit;
     if (front < -0.12) vLight = vec3(0.0);
     gl_PointSize = clamp(0.011 * uGrain * uHeight * projectionMatrix[1][1] * 0.5 / max(0.3, away), 1.2, uHeight * 0.008);
     gl_Position = front < -0.12 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * view;
@@ -229,12 +245,12 @@ const leafVertex = `
     // The crowns sway together, and the leaves tremble.
     world.x += sin(uTime * 0.5 + world.x * 0.12 + world.z * 0.09) * 0.06 * grain.z + sin(uTime * 1.3 + world.y * 1.7 + world.z) * 0.02;
     world.y += sin(uTime * 1.0 + world.x * 1.3 + trait.w * 20.0) * 0.025;
-    float here = gathered(distance(world, cameraPosition), grain.z, seed);
-    world.y -= (1.0 - here) * (1.5 + 3.0 * seed);
+    float here = gatheredTree(distance(world, cameraPosition), grain.z, seed);
+    if (here < 1.0) world = flown(world, here, scatter(position + trait.w));
     vec4 view = viewMatrix * vec4(world, 1.0);
     float away = -view.z;
     // Brightest where the sprays hang out over the open valley, dimmer toward the tree tops.
-    float light = abs(grain.x) * trait.z * mix(1.1, 0.6, smoothstep(0.45, 1.0, grain.z));
+    float light = abs(grain.x) * abs(trait.z) * mix(1.1, 0.6, smoothstep(0.45, 1.0, grain.z));
     // Deepened, so each layer stands out against the shade of the one behind.
     light = 1.35 * pow(light, 1.7);
     float far = exp(-max(0.0, away - 10.0) * 0.024);
@@ -244,17 +260,19 @@ const leafVertex = `
       vLight = vec3(0.0);
       view.z -= 0.45;
       gl_PointSize = clamp(0.06 * (0.8 + 0.4 * seed) * pow(uGrain, 0.8) * stand.w * pixel, 1.6, uHeight * 0.03);
+      // It only comes once the leaves have settled round it.
+      here = step(1.0, here);
     } else {
-      vec3 color = mix(vec3(0.020, 0.150, 0.215), vec3(0.26, 0.68, 0.80), clamp(light * (0.7 + 0.4 * seed), 0.0, 1.15));
+      vec3 color = mix(vec3(0.020, 0.150, 0.215), vec3(0.11, 0.66, 0.84), clamp(light * (0.7 + 0.4 * seed), 0.0, 1.15));
       // Here and there a whole leaf catches the light.
-      color += vec3(0.30, 0.42, 0.40) * step(0.965, seed) * light * (0.6 + 0.4 * sin(uTime * (0.8 + seed) + seed * 900.0));
+      color += vec3(0.17, 0.44, 0.47) * step(0.965, seed) * light * (0.6 + 0.4 * sin(uTime * (0.8 + seed) + seed * 900.0));
       float size = 0.027 * uGrain * stand.w * pixel;
       // Never smaller than two soft pixels: a dot that would be is dimmed instead.
       float shown = clamp(size, 2.0, uHeight * 0.014);
       vLight = color * far * uGlow * min(1.0, 0.25 + 0.75 * size / shown);
       gl_PointSize = shown;
     }
-    vLight *= here;
+    vLight *= kindled(here) * uLit;
     gl_Position = here > 0.0 ? projectionMatrix * view : vec4(2.0, 2.0, 2.0, 1.0);
   }
 `;
@@ -285,7 +303,7 @@ const levels = [
   { until: 70, bark: 0.05, tiers: [0.28, 0, 0], grain: 2.8 },
 ];
 
-export function createTrees({ uTime, uHeight, uOpen }) {
+export function* createTrees({ uTime, uHeight, uOpen }) {
   const random = seeded(90533);
   const group = new Group();
 
@@ -303,14 +321,8 @@ export function createTrees({ uTime, uHeight, uOpen }) {
     }
     return false;
   };
-  for (let attempt = 0; attempt < 9000; attempt++) {
-    const ahead = -5 + random() * (forestLength + 2);
-    const side = (random() * 2 - 1) * (random() < 0.65 ? 14 : 32);
-    const x = pathAt(ahead) + side;
-    const aside = Math.abs(side);
-    if (aside < 4.3 + Math.sin(ahead * 0.31 + Math.sign(side)) * 0.8) continue;
-    const gap = aside < 11 ? 2.5 : 4.2;
-    if (crowded(x, ahead, gap)) continue;
+  let placed = 0;
+  const grow = (x, ahead, aside, gap) => {
     const great = random() < 0.2;
     const girth = great ? 1.25 + random() * 0.45 : 0.5 + random() * 0.5;
     const size = great ? 1.05 + random() * 0.2 : 0.72 + random() * 0.32;
@@ -318,7 +330,7 @@ export function createTrees({ uTime, uHeight, uOpen }) {
     const turn = random() * Math.PI * 2;
     const light = (0.42 + 0.75 * Math.exp(-Math.max(0, aside - 3) / 9)) * (0.7 + 0.6 * random());
     const tree = {
-      x, ahead, gap, kind: trees.length % kinds,
+      x, ahead, gap, kind: placed++ % kinds, behind: behindGiant(x, ahead) > staying,
       stand: [x, y, -ahead, size],
       // The trunk keeps its own girth; the crown is not stretched by it.
       trait: [turn, girth, light, random()],
@@ -326,9 +338,32 @@ export function createTrees({ uTime, uHeight, uOpen }) {
       arms: new Matrix4().compose(new Vector3(x, y, -ahead), new Quaternion().setFromAxisAngle(up, turn), new Vector3(size, size, size)),
       bounds: new Sphere(new Vector3(x, y + 14 * size, -ahead), 15 * size),
     };
-    trees.push(tree);
     const cell = cellAt(x, ahead);
     cells.set(cell, [...(cells.get(cell) ?? []), tree]);
+    return tree;
+  };
+  for (let attempt = 0; attempt < 9000; attempt++) {
+    if (attempt % 500 === 0) yield;
+    const ahead = -5 + random() * (forestLength + 2);
+    const side = (random() * 2 - 1) * (random() < 0.65 ? 14 : 32);
+    const x = pathAt(ahead) + side;
+    const aside = Math.abs(side);
+    if (aside < 4.3 + Math.sin(ahead * 0.31 + Math.sign(side)) * 0.8) continue;
+    const gap = aside < 11 ? 2.5 : 4.2;
+    if (crowded(x, ahead, gap)) continue;
+    const tree = grow(x, ahead, aside, gap);
+    if (fromRiver(x, ahead) > 1.1 + tree.trait[1] * 0.4 && !hidesGiant(x, ahead) && !hidesStation(x, ahead)) trees.push(tree);
+  }
+  // The walk never comes near the land behind the giant, where few of them stand: more fill it while it is looked at.
+  for (let attempt = 0; attempt < 700; attempt++) {
+    const [deep, side] = [staying + 1 + 36 * random(), (random() * 2 - 1) * 46];
+    const x = giantAt.x - Math.cos(toView) * deep + Math.sin(toView) * side;
+    const ahead = giantAt.ahead + Math.sin(toView) * deep + Math.cos(toView) * side;
+    if (ahead > forestLength || fromRiver(x, ahead) < 2 || crowded(x, ahead, 4.4)) continue;
+    const tree = grow(x, ahead, 8, 4.4);
+    tree.extra = true;
+    tree.trait[2] *= -1;
+    trees.push(tree);
   }
 
   const black = new MeshBasicMaterial({ color: 0x000000, side: DoubleSide });
@@ -341,8 +376,10 @@ export function createTrees({ uTime, uHeight, uOpen }) {
     });
     return { position: new Float32BufferAttribute(position, 3), grain: new Float32BufferAttribute(grain, 3), count: list.length };
   };
-  const uGlow = { value: 0.34 };
-  const parts = Array.from({ length: kinds }, (_, kind) => {
+  const [uGlow, uClear, uLit] = [{ value: 0.34 }, { value: 0 }, { value: 1 }];
+  const parts = [];
+  for (let kind = 0; kind < kinds; kind++) {
+    yield;
     const own = trees.filter((tree) => tree.kind === kind);
     const grown = growTree(kind);
     const [core, arms] = [grown.core, grown.arms].map((geometry) => {
@@ -365,7 +402,7 @@ export function createTrees({ uTime, uHeight, uOpen }) {
       geometry.setDrawRange(0, drawn);
       const points = new Points(geometry, new ShaderMaterial({
         vertexShader, fragmentShader: soft ? softFragment : grainFragment,
-        uniforms: { uTime, uHeight, uOpen, uGlow, uGrain: { value: grain } },
+        uniforms: { uTime, uHeight, uOpen, uGlow, uClear, uLit, uGrain: { value: grain } },
         ...(soft && { blending: AdditiveBlending, transparent: true, depthWrite: false }),
       }));
       // What is black goes first, so it can hide what lies behind it.
@@ -389,8 +426,8 @@ export function createTrees({ uTime, uHeight, uOpen }) {
         storey, cloud: plant(source, Math.round(level.tiers.reduce((sum, share, tier) => sum + share * tiers[tier], 0)), leafVertex, level.grain, soft),
       })),
     }));
-    return { own, core, arms, drawn };
-  });
+    parts.push({ own, core, arms, drawn });
+  }
 
   const add = (cloud, tree) => {
     cloud.stand.array.set(tree.stand, cloud.count * 4);
@@ -402,6 +439,12 @@ export function createTrees({ uTime, uHeight, uOpen }) {
   const view = new Matrix4();
   return {
     group,
+    /** Where every tree stands, and how stout it is. */
+    places: trees.filter(({ extra }) => !extra).map(({ x, ahead, trait }) => ({ x, ahead, girth: trait[1] })),
+    /** How brightly the leaves glow, 1 as a rule. */
+    glow(level) { uGlow.value = 0.34 * level; },
+    /** How far those before and beside the giant have gone, and how much light is left on the rest, each 0 to 1. */
+    clear(gone, lit) { [uClear.value, uLit.value] = [gone, lit]; },
     /** Sets out the trees in view, each drawn as finely as its distance asks for. */
     update(camera) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -409,12 +452,16 @@ export function createTrees({ uTime, uHeight, uOpen }) {
         core.count = arms.count = 0;
         const clouds = drawn.flatMap(({ bark, storeys }) => [bark, ...storeys.map(({ cloud }) => cloud)]);
         for (const cloud of clouds) cloud.count = 0;
+        const clear = uClear.value;
         for (const tree of own) {
+          if (tree.extra ? clear === 0 : clear === 1 && !tree.behind) continue;
           const away = Math.hypot(tree.x - camera.position.x, -tree.ahead - camera.position.z);
           const level = drawn.find(({ until }) => away < until);
           if (!level || !frustum.intersectsSphere(tree.bounds)) continue;
-          core.setMatrixAt(core.count++, tree.core);
-          if (away < 24) arms.setMatrixAt(arms.count++, tree.arms);
+          // What is inside them hides nothing while they are only grains in the air.
+          const whole = tree.extra ? clear > 0.7 : tree.behind || clear < 0.35;
+          if (whole) core.setMatrixAt(core.count++, tree.core);
+          if (whole && away < 24) arms.setMatrixAt(arms.count++, tree.arms);
           add(level.bark, tree);
           level.storeys.forEach(({ cloud, storey }) => {
             const size = tree.stand[3];

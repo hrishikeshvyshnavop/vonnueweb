@@ -75,7 +75,7 @@ html:has(.forest-intro[data-active]:not([data-leaving])) {
 }
 
 .forest-intro__wordmark {
-  font-family: var(--font-display), sans-serif;
+  font-family: var(--font-site), system-ui, sans-serif;
   font-size: clamp(2.25rem, 1.5rem + 3.4vw, 4.5rem);
   line-height: 1;
   letter-spacing: 0.04em;

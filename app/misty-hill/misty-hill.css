@@ -1,0 +1,271 @@
+/* The opening on the misty hill. It lies over the forest and its header, under the preloader. */
+.misty-hill {
+  --line: rgb(191 242 255 / 0.6);
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  color: #fff;
+  pointer-events: none;
+}
+
+.misty-hill[data-gone] {
+  visibility: hidden;
+}
+
+.misty-hill__view {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.misty-hill__view[hidden] {
+  display: none;
+}
+
+/* If the picture can't be drawn. */
+.misty-hill:not(:has(canvas)) {
+  background: linear-gradient(#000, #05222b 60%, #000);
+}
+
+/* The shade that makes the words stand out, over the picture and on the tree before them. */
+.misty-hill__shade {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / var(--shade));
+}
+
+.misty-hill[data-arrived] .misty-hill__shade {
+  display: none;
+}
+
+.misty-hill__front {
+  filter: brightness(calc(1 - var(--shade)));
+}
+
+/* In the very place of the header's logo, which takes over from it. */
+.misty-hill__logo {
+  position: absolute;
+  top: max(1.25rem, 4svh);
+  left: max(1.25rem, 4.5vw);
+  width: clamp(6.5rem, 5.5rem + 3vw, 9rem);
+  height: auto;
+  filter: brightness(0) invert(1);
+}
+
+.misty-hill__lines {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 0 1.5rem;
+}
+
+.misty-hill__lines > * {
+  grid-area: 1 / 1;
+  text-align: center;
+  text-wrap: balance;
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(0.35em);
+  transition: opacity 0.7s ease, filter 0.7s ease, transform 0s 0.7s;
+}
+
+.misty-hill__line,
+.misty-hill__title {
+  font-family: var(--font-thin), system-ui, sans-serif;
+  font-weight: 250;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.misty-hill__line {
+  max-width: 21em;
+  font-size: clamp(1.875rem, min(1.3rem + 2.4vw, 9svh), 4.25rem);
+  line-height: 1;
+}
+
+/* The title stands as large as the forest's own, with its sentence in the small text of the site. */
+.misty-hill__title {
+  font-size: min(14.6vw, 5rem);
+  line-height: 0.9;
+}
+
+.misty-hill__line span {
+  display: block;
+  text-wrap: balance;
+}
+
+.misty-hill__title span {
+  display: block;
+  white-space: nowrap;
+}
+
+.misty-hill__text {
+  max-width: 46rem;
+  margin: clamp(1rem, 3svh, 1.75rem) auto 0;
+  font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.375rem);
+  font-weight: 500;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+@media (min-width: 640px) {
+  .misty-hill__title {
+    font-size: min(8.8vw, 18svh);
+  }
+
+  /* Clear of the button at the foot. */
+  .misty-hill__opening {
+    padding-bottom: 7svh;
+  }
+}
+
+/* The first line waits for the preloader to go. */
+.forest-journey__viewport:has(.preloader:not([data-leaving])) .misty-hill__lines > [data-shown] {
+  opacity: 0;
+  transition: none;
+}
+
+/* Then all comes in turn: the title, its sentence, and what can be pressed. */
+.forest-journey__viewport:has(.preloader) .misty-hill__opening .misty-hill__text {
+  transition: opacity 1.4s ease 1.35s, filter 1.4s ease 1.35s;
+}
+
+.forest-journey__viewport:has(.preloader) .misty-hill__onward {
+  transition: opacity 1.4s ease 1.9s, visibility 0s;
+}
+
+.forest-journey__viewport:has(.preloader:not([data-leaving])) :is(.misty-hill__opening .misty-hill__text, .misty-hill__onward) {
+  opacity: 0;
+  transition: none;
+}
+
+.forest-journey__viewport:has(.preloader:not([data-leaving])) .misty-hill__opening .misty-hill__text {
+  filter: blur(6px);
+}
+
+/* The next line waits for the last one to go. */
+.misty-hill__lines > [data-shown] {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  transition: opacity 1.5s ease 0.65s, filter 1.5s ease 0.65s, transform 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.65s;
+}
+
+.misty-hill__onward {
+  position: absolute;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.misty-hill__onward {
+  bottom: calc(max(1.75rem, 5.5svh) + 100lvh - 100svh);
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 1.6rem;
+  font-size: var(--text-label);
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+  translate: -50% 0;
+  transition: opacity 0.7s ease, visibility 0s;
+}
+
+.misty-hill__onward:not([data-shown]) {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.7s ease, visibility 0s 0.7s;
+}
+
+.misty-hill__onward span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.75rem;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+/* A second ring opens round the first, again and again. */
+.misty-hill__onward span::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  animation: misty-ring 2.8s ease-out infinite;
+}
+
+.misty-hill svg {
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.misty-hill__onward svg {
+  width: 0.7rem;
+}
+
+.misty-hill__onward:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+@keyframes misty-ring {
+  70%, to { opacity: 0; transform: scale(1.5); }
+}
+
+/* On phones the words stand in the open sky above the tree, a little heavier. */
+@media (max-width: 639px) {
+  .misty-hill__line {
+    font-weight: 350;
+  }
+
+  .misty-hill__lines {
+    padding-bottom: 46svh;
+  }
+
+  /* Once among the trees, they stand in the dark under the leaves. */
+  .misty-hill__lines > [data-leaves] {
+    align-self: end;
+    margin-bottom: -5svh;
+  }
+
+  /* The lone tree goes by right where they stand, so they come before it. */
+  .misty-hill__lines:has(> [data-leaves][data-shown]) {
+    z-index: 1;
+  }
+
+  [data-leaves] .misty-hill__text {
+    margin-top: 0.5rem;
+  }
+}
+
+/* The hill is told by scrolling; without that the page opens on the forest. */
+@media (prefers-reduced-motion: reduce) {
+  .misty-hill {
+    display: none;
+  }
+
+  .forest-journey__viewport .forest-journey__scene[data-plain]::after {
+    background: rgb(0 0 0 / 0.55);
+  }
+}
+
+/* A phone on its side has no room for the ring under the words: the label alone says it. */
+@media (max-height: 480px) {
+  .misty-hill__onward span {
+    display: none;
+  }
+}

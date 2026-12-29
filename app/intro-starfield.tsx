@@ -77,5 +77,5 @@ export default function IntroStarfield() {
     };
   }, []);
 
-  return <canvas ref={canvasRef} aria-hidden="true" className="forest-intro__stars" />;
+  return <canvas ref={canvasRef} aria-hidden="true" className="preloader__stars" />;
 }
