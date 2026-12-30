@@ -81,9 +81,9 @@ export function asideAt(fraction) {
   const since = besides(past);
   return {
     near: ease(ramp(0.2, 2.5, past)) * (1 - ease(ramp(stopped - 1.9, stopped + 0.4, past))),
-    form: ramp(2.9, 4.4, since) * (1 - ramp(16.5, 17.9, since)),
+    form: ramp(2.9, 4.4, since) * (1 - ramp(16.5, 18.6, since)),
     // At the end of the climb all four of its parts are marked, and joined.
-    nodes: ramp(13.5, 14.7, since) * (1 - ramp(16.2, 16.7, since)),
+    nodes: ramp(13.5, 14.7, since) * (1 - ramp(15.1, 15.7, since)),
     /** The view goes slowly round it all the while. */
     round: 0.6 * ramp(2.9, 5.0, since) + 0.4 * ramp(5.0, 17.9, since),
   };
@@ -191,39 +191,12 @@ export function aheadAt(fraction) {
   return part.start + (part.end - part.start) * through(part, screen);
 }
 
-// The way past the seven places: between two of them the view swings out over the river, then comes in close. Each with when it is there.
-const passing = stations.flatMap((station, index) => {
-  const rest = works.at + index * works.apart;
-  const back = station.ahead - 4.6;
-  const over = new Vector3(pathAt(back), surfaceAt(pathAt(back), back) + 1.75, -back);
-  const [eye, goal] = [station.spot(station.eye, new Vector3()), station.spot(station.goal, new Vector3())];
-  const toward = station.spot([0, station.goal[1] * 0.6 + 0.4, 0], new Vector3());
-  return [{ at: rest - 0.52, eye: over, goal: toward }, { at: rest, eye, goal }];
-});
-const slopes = passing.map((key, index) => {
-  const [before, after] = [passing[Math.max(0, index - 1)], passing[Math.min(passing.length - 1, index + 1)]];
-  const long = after.at - before.at;
-  return Object.fromEntries(["eye", "goal"].map((what) => [what, after[what].clone().sub(before[what]).divideScalar(long).multiplyScalar(0.8)]));
-});
-/** One smooth curve through all of them. */
-function pass(what, screen, to) {
-  const next = Math.min(passing.length - 1, Math.max(1, passing.findIndex(({ at }) => at > screen)));
-  const index = screen >= passing.at(-1).at ? passing.length - 1 : next;
-  const [from, end] = [passing[index - 1], passing[index]];
-  const long = end.at - from.at;
-  const t = ramp(from.at, end.at, screen);
-  const [t2, t3] = [t * t, t * t * t];
-  return to.set(0, 0, 0)
-    .addScaledVector(from[what], 2 * t3 - 3 * t2 + 1).addScaledVector(slopes[index - 1][what], (t3 - 2 * t2 + t) * long)
-    .addScaledVector(end[what], 3 * t2 - 2 * t3).addScaledVector(slopes[index][what], (t3 - t2) * long);
-}
-
 /** How far the view has left the river for the seven places, and how far each of them has grown, all 0 to 1. */
 export function worksAt(fraction) {
   const screen = walkedScreens(fraction);
   const last = works.at + (works.count - 1) * works.apart;
   return {
-    near: ease(ramp(works.at - 0.9, works.at - 0.3, screen)) * (1 - ease(ramp(last + 0.35, last + 1.3, screen))),
+    near: ease(ramp(works.at - 0.9, works.at - 0.3, screen)) * (1 - ease(ramp(last + 0.35, last + 2.2, screen))),
     grown: stations.map((_, index) => ramp(works.at + index * works.apart - 0.6, works.at + index * works.apart + 0.05, screen)),
   };
 }
@@ -235,10 +208,63 @@ const farOff = [[0, 45, 15], [1.7, 0, 18.3]];
 /** And how its foot is seen, beside the clients. */
 const atFoot = [[-0.5, 10.2, -0.8], [-0.3, 0.5, 2.7]];
 
-const [aside, there, up] = [new Vector3(), new Vector3(), new Vector3(0, 1, 0)];
+/**
+ * From the whole giant on, the camera goes from one stop to the next in single glides, and turns evenly all the way: down to the river,
+ * where the services begin, to each of the seven places, and at last up to the crowns. `screen` is where it stops, and `place` which of
+ * the seven it is. `by` is what is passed on the way there: how far along it, from 0 to 1, then where the eye is (across, up and along
+ * the valley), and, unless it simply turns on, which way it looks (to the right and up, in radians).
+ */
+const landing = [[0.42, [-12, 10.5, 46], [0.8, -0.1]], [0.74, [-3.4, 4, 59.5], [0.24, -0.08]]];
+/** A place over the middle of the river. */
+const over = (ahead, high) => [pathAt(ahead), surfaceAt(pathAt(ahead), ahead) + high, ahead];
+const glides = [
+  { screen: stop.at + 14.95 + acts.reduce((sum, { held }) => sum + held, 0) },
+  { screen: later(10.1), by: landing },
+  // From one bank to the other, across the river.
+  ...stations.map(({ ahead }, place) => ({ screen: later(works.at + place * works.apart), place, by: [[0.5, over(ahead - 4.4, 1.8)]] })),
+  { screen: screens, by: [[0.45, over(stations.at(-1).ahead + 4, 2)]] },
+];
+/** Whether a tree at this place would stand in its way. Where it sets out it is still above them, and at the river none stand. */
+export function hidesLanding(x, ahead) {
+  const way = [[-24, 36], ...landing.map(([, [across, , on]]) => [across, on]), [-2.3, 68]];
+  return way.slice(1).some(([toX, toOn], index) => {
+    const [fromX, fromOn] = way[index];
+    const [wide, long] = [toX - fromX, toOn - fromOn];
+    const t = Math.min(1, Math.max(0, ((x - fromX) * wide + (ahead - fromOn) * long) / (wide * wide + long * long)));
+    return Math.hypot(x - fromX - wide * t, ahead - fromOn - long * t) < 6;
+  });
+}
+
+const [aside, up] = [new Vector3(), new Vector3(0, 1, 0)];
 
 /** Sets where the view stands and what it looks at; `room` is how much further off it stands from what it sees close by, for a narrow picture. Returns how far along it is, how much of it lies over the river, and how far it has looked up at the end. */
 export function placeView(fraction, time, position, look, room = 1) {
+  const screen = fraction * screens;
+  const at = standAt(fraction, time, position, look);
+  const next = glides.findIndex((glide) => glide.screen > screen);
+  if (next === 0) return at;
+  const to = next < 0 ? glides.length - 1 : next;
+  const [start, end] = [glides[to - 1], glides[to]].map(({ screen: rest, place }) => {
+    if (place === undefined) standAt(rest / screens, time, position, look);
+    else {
+      stations[place].spot(stations[place].goal, look);
+      // At rest it still drifts a little to and fro.
+      stations[place].spot(stations[place].eye, position).sub(look).applyAxisAngle(up, 0.07 * Math.sin(time * 0.22)).multiplyScalar(room).add(look);
+      position.y = Math.max(position.y, surfaceAt(position.x, -position.z) + 0.35) + Math.sin(time * 0.5) * 0.012;
+    }
+    const { x, y, z } = look.sub(position).normalize();
+    return [[position.x, position.y, -position.z], [Math.atan2(x, -z), Math.asin(y)]];
+  });
+  const keys = [[0, ...start], ...glides[to].by, [1, ...end]];
+  const gone = ramp(glides[to - 1].screen, glides[to].screen, screen);
+  const [[across, high, on], [turn, tilt]] = [1, 2].map((what) => along(keys.filter((key) => key[what]).map((key) => [key[0], key[what]]), gone));
+  position.set(across, Math.max(high, surfaceAt(across, on) + 0.35), -on);
+  look.set(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)).multiplyScalar(11).add(position);
+  return at;
+}
+
+/** The same on the walk, on the climb, and wherever the river leads. */
+function standAt(fraction, time, position, look) {
   const ahead = aheadAt(fraction);
   const rising = ease(through(crowns, walkedScreens(fraction)));
   // A little rise and fall and sway, in step with the walk.
@@ -287,18 +313,6 @@ export function placeView(fraction, time, position, look, room = 1) {
       put(look, goal);
       position.y = Math.max(position.y, position.y + (surfaceAt(position.x, -position.z) + 0.7 - position.y) * (1 - under));
     }
-  }
-  const { near: visiting } = worksAt(fraction);
-  if (visiting > 0) {
-    const screen = walkedScreens(fraction);
-    pass("eye", screen, aside);
-    pass("goal", screen, there);
-    aside.sub(there);
-    // At rest it still drifts a little to and fro.
-    aside.applyAxisAngle(up, 0.07 * Math.sin(time * 0.22)).multiplyScalar(room).add(there);
-    aside.y = Math.max(aside.y, surfaceAt(aside.x, -aside.z) + 0.35) + breath;
-    position.lerp(aside, visiting);
-    look.lerp(there, visiting);
   }
   return { ahead, afloat, rising };
 }

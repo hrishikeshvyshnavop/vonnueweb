@@ -251,7 +251,7 @@ const services = [
   { id: "managed", title: "Managed services", body: "We run your live systems for you, so your team doesn’t have to. We watch over your applications, cloud and data platforms, step in when something goes wrong, and keep costs under control. You agree with us what we watch and how we respond." },
 ].map((moment, index) => {
   const rest = works.at + index * works.apart;
-  return { ...moment, nature: `Services 0${index + 1} / 0${works.count}`, from: rest - 0.2, to: rest + 0.2, rest, stays: 2.8, kept: true, ask: true, long: true, aside: "step" as const };
+  return { ...moment, nature: `Services 0${index + 1} / 0${works.count}`, from: rest - 0.2, to: rest + 0.1, rest, stays: 2.8, takes: 3.8, kept: true, ask: true, long: true, aside: "step" as const };
 });
 
 /** Along the river, and up into the crowns, where the walk ends. Counted as if it had never stopped at the giant (see `later`). */

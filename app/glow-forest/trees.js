@@ -4,7 +4,7 @@ import {
 } from "three";
 import { gathering } from "./gathering";
 import { hidesStation } from "./stations";
-import { behindGiant, giantAt, hidesGiant, toView } from "./journey";
+import { behindGiant, giantAt, hidesGiant, hidesLanding, toView } from "./journey";
 import { forestLength, fromRiver, heightAt, pathAt, seeded } from "./valley";
 
 // The trees, all particles: tall straight trunks, almost black, with only their edges picked out in
@@ -352,7 +352,7 @@ export function* createTrees({ uTime, uHeight, uOpen }) {
     const gap = aside < 11 ? 2.5 : 4.2;
     if (crowded(x, ahead, gap)) continue;
     const tree = grow(x, ahead, aside, gap);
-    if (fromRiver(x, ahead) > 1.1 + tree.trait[1] * 0.4 && !hidesGiant(x, ahead) && !hidesStation(x, ahead)) trees.push(tree);
+    if (fromRiver(x, ahead) > 1.1 + tree.trait[1] * 0.4 && !hidesGiant(x, ahead) && !hidesStation(x, ahead) && !hidesLanding(x, ahead)) trees.push(tree);
   }
   // The walk never comes near the land behind the giant, where few of them stand: more fill it while it is looked at.
   for (let attempt = 0; attempt < 700; attempt++) {

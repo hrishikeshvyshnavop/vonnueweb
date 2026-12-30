@@ -152,8 +152,9 @@ export function goOn(way: 1 | -1) {
   const at = bound && Math.sign(bound.to - bound.from) === way ? bound.to : placeNow();
   const next = way > 0 ? rests.find((stop) => stop > at + 0.05) : rests.findLast((stop) => stop < at - 0.05);
   if (next === undefined) return;
-  // Where the camera has far to go, such as down to the roots of the giant tree, it takes its time.
-  const takes = way > 0 ? spoken[stops.indexOf(next) - lines.length]?.takes : undefined;
+  // Where the camera has far to go, such as down to the roots of the giant tree, it takes its time, there and back.
+  const later = way > 0 ? next : rests[rests.indexOf(next) + 1];
+  const takes = spoken[stops.indexOf(later) - lines.length]?.takes;
   glide(next, takes ?? 4.8, takes ?? 1.9);
 }
 
