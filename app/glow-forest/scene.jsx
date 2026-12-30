@@ -19,8 +19,10 @@ import { sendSignal, signalUniforms } from "./signals";
 import { heightAt } from "./valley";
 import { createWorks } from "./works";
 import { createGiant } from "./giant";
+import { showMarks } from "../story-text";
 import { createNodes, develop, views } from "./nodes";
-import { aheadAt, asideAt, climbAt, giantAt, placeView, toView, worksAt } from "./journey";
+import { aheadAt, asideAt, climbAt, placeView, screens, worksAt } from "./journey";
+import { stages } from "./story";
 
 // A night forest made of particles: the visitor walks along a valley between tall dark trunks, under glowing leaves,
 // over ground drawn in fine chains of light, until a river comes in from the side and carries the view on. Scrolling is walking.
@@ -58,7 +60,7 @@ export default function GlowForest({ onReady }) {
     const giant = yield* createGiant({ uTime, uHeight, density: small ? 0.5 : 1 });
     const mist = createMist({ uTime });
     const works = yield* createWorks({ uTime, uHeight });
-    const nodes = createNodes(nodesRef.current, giant);
+    const nodes = showMarks ? createNodes(nodesRef.current, giant) : null;
     const river = createRiver({ uTime, uHeight, uOpen, density: small ? 0.5 : 1 });
     yield;
     const mushrooms = createMushrooms({ uTime, uHeight, uOpen, density: small ? 0.6 : 1 });
@@ -85,38 +87,46 @@ export default function GlowForest({ onReady }) {
       placeBeforeForest(camera, approach.go, uTime.value);
       return { ...at, ahead: -camera.position.z };
     };
+    /** Lights the giant, and the forest round it, as they are at a place in the walk. */
+    const lightGiant = (fraction, ahead, more = 0) => {
+      ground.update(ahead, small ? 0.6 : 1);
+      // Beside the giant the trees step back a little, and at the end they glow the brighter.
+      const { near, form } = asideAt(fraction);
+      trees.glow(1 - 0.68 * near + more);
+      const climb = climbAt(fraction);
+      const [clear, lit] = [Math.min(1, form / 0.43), (1 - climb.under) ** 1.5];
+      // Seen from close by, each part of the giant stands out from them the more.
+      trees.clear(clear, lit * (1 - 0.3 * clear) * (1 - 0.4 * climb.into));
+      ground.light(lit, near, clear);
+      mist.update(0.24 * clear * lit * (1 - 0.45 * climb.into));
+      giant.update(ahead, near, form, climb);
+      // While the giant shows its colours only the trees behind it are left; under the ground, nothing.
+      ground.group.visible = trees.group.visible = lit > 0;
+      return { form, climb };
+    };
     const draw = () => {
       if (!width || !height) return;
       at = place(walked);
       const { ahead } = at;
-      const { near: visiting, last: night, grown } = worksAt(walked);
+      const { near: visiting, grown } = worksAt(walked);
       // Beside the seven places there are words, so what is seen moves over for them: to the left, or up where the picture is narrow.
-      const [across, up] = width / height >= 1.5 ? [0.13, 0] : [0, 0.12];
-      if (visiting * (1 - night) > 0.001) camera.setViewOffset(width, height, across * visiting * (1 - night) * width, up * visiting * (1 - night) * height, width, height);
+      const [across, up] = width / height >= 1.25 ? [0.13, 0] : [0, 0.12];
+      // So it does on the climb up the giant, which has a stage beside each of its parts.
+      const aside = width / height >= 1.25 ? 0.13 * climbAt(walked).aside : 0;
+      if (aside > 0.001) camera.setViewOffset(width, height, aside * width, 0, width, height);
+      else if (visiting > 0.001) camera.setViewOffset(width, height, across * visiting * width, up * visiting * height, width, height);
       else if (camera.view?.enabled) camera.clearViewOffset();
       works.update(ahead, grown);
       if (!still.matches) lookAround(camera);
       camera.updateMatrixWorld();
-      ground.update(ahead, small ? 0.6 : 1);
-      // Beside the giant the trees step back a little, and at the end they glow the brighter.
-      const { near, form } = asideAt(walked);
-      trees.glow(1 - 0.68 * near + 0.25 * at.rising - 0.5 * visiting * (1 - night) + 0.35 * night);
-      const climb = climbAt(walked);
-      const [clear, lit] = [Math.min(1, form / 0.43), (1 - climb.under) ** 1.5];
-      // Seen from close by, each part of the giant stands out from them the more.
-      trees.clear(clear, lit * (1 - 0.4 * climb.into));
-      ground.light(lit, near, clear);
-      mist.update(clear * lit * (1 - 0.45 * climb.into));
-      giant.update(ahead, near, form, climb);
+      const { form, climb } = lightGiant(walked, ahead, 0.25 * at.rising - 0.5 * visiting);
       trees.update(camera);
       river.update(ahead);
       mushrooms.update(ahead);
       trail.update(still.matches ? 1 : approach.go, Math.max(0, ahead));
-      // While the giant shows its colours only the trees behind it are left; under the ground, nothing.
-      ground.group.visible = trees.group.visible = lit > 0;
       if (form > 0.45) river.points.visible = mushrooms.points.visible = trail.points.visible = false;
       renderer.render(scene, camera);
-      nodes.draw(camera, asideAt(walked).nodes, climb);
+      nodes?.draw(camera, asideAt(walked).nodes, climb);
     };
     const applySize = () => {
       const ratio = picture.ratio(width, height);
@@ -132,7 +142,7 @@ export default function GlowForest({ onReady }) {
       camera.fov = camera.aspect < 1 ? 66 : 54;
       camera.updateProjectionMatrix();
       applySize();
-      nodes.resize(width, height);
+      nodes?.resize(width, height);
       draw();
     };
     const frame = (now) => {
@@ -223,33 +233,32 @@ export default function GlowForest({ onReady }) {
     yield pause();
     // The close views of the giant for the small windows, taken in a corner of the picture while it is still dark.
     const prints = [];
-    const eye = new PerspectiveCamera(46, 1, 0.08, 120);
+    const eye = new PerspectiveCamera(54, 1, 0.08, 120);
     const [open, stay, tall] = [uOpen.value, uStay.value, uHeight.value];
-    for (let index = 0; index < views.count && width && height; index++) {
+    for (let index = 0; nodes && index < stages.length && width && height; index++) {
       const ratio = renderer.getPixelRatio();
-      const side = Math.min(views.size, Math.floor(height * ratio));
-      const [turn, up, foot] = [toView + 0.55 * Math.sin(index * 2.4), [1.4, 7, 12, 17][index], heightAt(giantAt.x, giantAt.ahead)];
-      eye.position.set(giantAt.x + Math.cos(turn) * 8.5, foot + 1.6 + up * 0.75, -giantAt.ahead + Math.sin(turn) * 8.5);
-      eye.lookAt(giantAt.x, foot + up, -giantAt.ahead);
-      if (index > 1) {
-        // Out among the leaves, not at the trunk.
-        const { x, y, z } = giant.spots[index].at;
-        eye.position.set(giantAt.x + x + Math.cos(toView) * 6.5, foot + y - 1, -giantAt.ahead + z + Math.sin(toView) * 6.5);
-        eye.lookAt(giantAt.x + x, foot + y, -giantAt.ahead + z);
-      }
+      const side = Math.min(views.taken, Math.floor(height * ratio), Math.floor(width * ratio));
+      // Just what is seen from close by while that step has its turn.
+      const { from, to } = stages[index];
+      const fraction = (from + to) / 2 / screens;
+      placeView(fraction, 0, eye.position, look);
+      eye.fov = views.wide[index];
+      eye.updateProjectionMatrix();
+      eye.lookAt(look);
       eye.updateMatrixWorld();
-      [uOpen.value, uStay.value, uHeight.value] = [1, 1, side];
-      giant.update(giantAt.ahead - 6, 1);
+      [uOpen.value, uStay.value, uHeight.value] = [0, 1, side];
+      lightGiant(fraction, aheadAt(fraction));
       trees.update(eye);
-      ground.update(giantAt.ahead - 6, 1);
+      river.points.visible = mushrooms.points.visible = trail.points.visible = works.group.visible = false;
       renderer.setViewport(0, 0, side / ratio, side / ratio);
       renderer.render(scene, eye);
       prints.push(develop(canvas, 0, canvas.height - side, side));
       yield pause();
     }
+    works.group.visible = true;
     [uOpen.value, uStay.value, uHeight.value] = [open, stay, tall];
     if (width && height) renderer.setViewport(0, 0, width, height);
-    nodes.prints(prints);
+    nodes?.prints(prints);
     draw();
     wake();
     approach.built = true;
@@ -280,7 +289,7 @@ export default function GlowForest({ onReady }) {
   return (
     <>
       <canvas ref={canvasRef} className="glow-forest block h-full w-full" />
-      <canvas ref={nodesRef} className="tree-nodes" />
+      {showMarks && <canvas ref={nodesRef} className="tree-nodes" />}
     </>
   );
 }

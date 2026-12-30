@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { inSteps } from "../in-steps";
 import { afterMount } from "../after-mount";
-import { goOn, leadFraction } from "../story-scroll";
+import { glideThroughLead, glideTo, goOn, leadFraction } from "../story-scroll";
 import { approach } from "./approach";
 import { arrival, following, lines, parting } from "./lines";
 import { createHillView } from "./view";
@@ -109,13 +109,16 @@ export default function MistyHill({ open, onReady, onArrive }: {
     };
   }, onReady)), [onReady, onArrive]);
 
+  const ask = lines[line]?.ask;
+
   return (
     <div ref={root} className="misty-hill">
       <canvas ref={canvasRef} className="misty-hill__view" aria-hidden="true" />
       <div className="misty-hill__shade" />
       <div className="misty-hill__lines">
-        {lines.map(({ from, title, say, text, leaves }, index) => (
+        {lines.map(({ from, eyebrow, title, say, text, leaves }, index) => (
           <div key={from} className={title ? "misty-hill__opening" : undefined} data-leaves={leaves} data-shown={index === line || undefined}>
+            {eyebrow && <p className="misty-hill__eyebrow">{eyebrow}</p>}
             {title && <p className="misty-hill__title">{title.map((part) => <span key={part}>{part} </span>)}</p>}
             {say && <p className="misty-hill__line">{say.map((sentence) => <span key={sentence}>{sentence} </span>)}</p>}
             {text && <p className="misty-hill__text">{text}</p>}
@@ -124,12 +127,19 @@ export default function MistyHill({ open, onReady, onArrive }: {
       </div>
       {/* The tree, in front of the words. */}
       <canvas ref={frontRef} className="misty-hill__view misty-hill__front" aria-hidden="true" />
-      {/* eslint-disable-next-line @next/next/no-img-element -- a small inline SVG logo */}
-      <img className="misty-hill__logo" src="/vonnue-logo.svg" alt="" width={418} height={68} />
-      <button type="button" className="misty-hill__onward" data-shown={line >= 0 || undefined} onClick={() => goOn(1)}>
+      <button type="button" className="misty-hill__logo" aria-label="Vonnue, back to the start" onClick={() => glideThroughLead(0)}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a small inline SVG logo */}
+        <img src="/vonnue-logo.svg" alt="" width={418} height={68} />
+      </button>
+      <button type="button" className="misty-hill__onward" data-shown={line === 0 || undefined} onClick={() => goOn(1)}>
         <span><svg viewBox="0 0 12 18" aria-hidden="true"><path d="M6 1v16M1 12l5 5 5-5" /></svg></span>
         Scroll to continue
       </button>
+      {lines.map((each) => each.ask && (
+        <button key={each.from} type="button" className="misty-hill__ask" data-shown={each.ask === ask || undefined} onClick={() => glideTo(1)}>
+          {each.ask}
+        </button>
+      ))}
     </div>
   );
 }

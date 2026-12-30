@@ -10,7 +10,7 @@ import { distance, hillAt, hillEnd, smooth, treeAhead } from "./hill";
 // the visitor clicks, a signal runs along it both ways. The hill and the forest each draw their own stretch of it; places are in the
 // hill's metres (see approach.js).
 
-const from = { x: -7.4, ahead: treeAhead + 0.3 };
+const from = { x: -10, ahead: treeAhead + 0.3 };
 const end = distance + 49;
 const groundAt = (x, ahead) => (ahead < hillEnd ? hillAt(x, ahead) : heightAt(x, ahead - distance));
 

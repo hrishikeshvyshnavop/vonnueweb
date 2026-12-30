@@ -17,7 +17,7 @@ export const smooth = (from, to, value) => {
 };
 
 export const treeAhead = 9.6;
-const treeAside = -7.9;
+const treeAside = -10.5;
 
 export function hillAt(x, ahead) {
   const own = bump(ahead, 5.6, 2.7) * (0.72 + 0.26 * Math.sin(x * 0.42 + 1.1) + 0.06 * Math.sin(x * 1.7))

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --body-weight: 500; /* of all body text: medium */
   --background: #000;
   --foreground: #eee;
   color-scheme: dark;
@@ -78,6 +79,7 @@ body {
 /* What is written over the giant tree (glow-forest/nodes.js), clear of the shade. */
 .tree-nodes {
   position: absolute;
+  font-family: var(--font-mono), monospace;
   inset: 0;
   z-index: 1;
   width: 100%;
@@ -90,6 +92,11 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce), (scripting: none) {
+  .still-words .hero__title {
+    font-size: min(9.6vw, 5rem);
+    text-wrap: balance;
+  }
+
   .still-words {
     display: flex;
     flex-direction: column;
@@ -196,21 +203,32 @@ body {
 
 .quiet-page p {
   font-size: var(--text-body);
-  font-weight: 500;
+  font-weight: var(--body-weight);
 }
 
 .quiet-page :is(a, button) {
   padding: 0.8rem 1.9rem;
-  border: 0;
-  border-radius: 999px;
-  background: #6fe4f5;
-  color: #00161c;
-  font-size: 1.125rem;
-  font-weight: 700;
+  font-size: 1rem;
+}
+
+/* Every button with words on it: a thin square outline and a monospace, that fills when pointed at. */
+:is(.site-cta, .misty-hill__ask, .moment__button, .quiet-page :is(a, button)) {
+  border: 1px solid rgb(191 242 255 / 0.6);
+  border-radius: 0;
+  background-color: rgb(0 12 17 / 0.45); /* so that the leaves do not disturb the words */
+  color: #fff;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 500;
+  letter-spacing: 0;
   cursor: pointer;
 }
 
-.quiet-page :is(a, button):focus-visible {
+:is(.site-cta, .misty-hill__ask, .moment__button, .quiet-page :is(a, button)):hover {
+  background-color: #6fe4f5;
+  color: #00161c;
+}
+
+:is(.site-cta, .misty-hill__ask, .moment__button, .quiet-page :is(a, button)):focus-visible {
   outline: 2px solid #fff;
   outline-offset: 4px;
 }
@@ -252,44 +270,130 @@ body {
   filter: brightness(0) invert(1);
 }
 
-.site-header__links {
-  display: flex;
-  align-items: center;
-  height: calc(clamp(6.5rem, 5.5rem + 3vw, 9rem) * 68 / 418); /* as high as the logo, so that it stands exactly where the misty hill has it */
-  padding-right: calc(1.25rem + clamp(1rem, 2.2vw, 2.25rem)); /* room for the sound switch */
+/* The menu, in the middle of the bar and level with the logo. It comes in once the preloader goes. */
+.site-menu {
+  position: fixed;
+  z-index: 46; /* over the misty hill */
+  top: calc(max(1.25rem, 4svh) + clamp(6.5rem, 5.5rem + 3vw, 9rem) * 34 / 418);
+  left: 50%;
+  translate: -50% -50%;
+  transition: opacity 1s ease 1.9s;
 }
 
-.site-header__contact {
+.forest-journey__viewport:has(.preloader:not([data-leaving])) :is(.site-menu, .site-cta) {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+.site-menu ul {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  gap: clamp(1.25rem, 2.2vw, 2.25rem);
+}
+
+.site-menu button {
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
   color: #eeeeee;
   font-size: var(--text-label);
-  font-weight: 700;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 400;
+  letter-spacing: 0.04em; /* set as wide as a monospace is, or it is not seen to be one */
   text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.3s ease;
 }
 
-/* A small light that breathes beside the link. */
-.site-header__contact::before {
-  content: "";
-  width: 0.4rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #bff2ff;
-  box-shadow: 0 0 0.6rem #5fd4ff;
-  animation: contact-light 2.4s ease-in-out infinite;
+.site-menu button:enabled:hover {
+  color: #6fe4f5;
 }
 
-@keyframes contact-light {
-  50% { opacity: 0.35; }
+.site-menu button:disabled {
+  cursor: default;
 }
 
-/* The sound switch: an icon in the corner, level with the logo, on the preloader, the hill and in the forest alike. */
+.site-menu .site-menu__toggle {
+  display: none;
+}
+
+/* The main button of the page's top. */
+.site-cta {
+  position: fixed;
+  z-index: 46;
+  top: calc(max(1.25rem, 4svh) + clamp(6.5rem, 5.5rem + 3vw, 9rem) * 34 / 418);
+  right: max(1.25rem, 4.5vw);
+  padding: 0.75rem 1.4rem;
+  font-size: var(--text-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  translate: 0 -50%;
+  transition: opacity 1s ease 1.9s, background-color 0.3s ease;
+}
+
+.site-menu__contact {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  /* Folded up, it stays beside the logo. */
+  .site-menu {
+    left: calc(max(1.25rem, 4.5vw) + clamp(6.5rem, 5.5rem + 3vw, 9rem) + clamp(1rem, 3vw, 3.5rem));
+    translate: 0 -50%;
+  }
+
+  .site-cta {
+    display: none;
+  }
+
+  .site-menu .site-menu__contact {
+    display: block;
+  }
+
+  .site-menu .site-menu__contact button {
+    color: #6fe4f5;
+  }
+
+  .site-menu .site-menu__toggle {
+    display: block;
+  }
+
+  .site-menu ul {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    display: none;
+    margin-top: 0.5rem;
+    padding: 0.75rem 1.5rem;
+    border: 1px solid rgb(191 242 255 / 0.3);
+    border-radius: 1rem;
+    background: rgb(0 12 17 / 0.94);
+  }
+
+  .site-menu ul[data-open] {
+    display: block;
+  }
+
+  .site-menu li button {
+    padding: 0.8rem 0;
+    font-size: 0.9375rem;
+  }
+}
+
+@media (scripting: none) {
+  .site-menu,
+  .site-cta {
+    display: none;
+  }
+}
+
+/* The sound switch: an icon in the bottom corner, on the preloader, the hill and in the forest alike. */
 .sound-button {
   position: fixed;
   z-index: 51; /* over the preloader too */
-  top: calc(max(1.25rem, 4svh) + clamp(6.5rem, 5.5rem + 3vw, 9rem) * 34 / 418);
   right: calc(max(1.25rem, 4.5vw) - 0.75rem); /* the icon itself lines up with the edge of the page */
+  bottom: max(1rem, 3.5svh);
   display: grid;
   place-items: center;
   width: 2.75rem;
@@ -299,7 +403,6 @@ body {
   background: none;
   color: #fff;
   cursor: pointer;
-  translate: 0 -50%;
   transition: background-color 0.3s ease;
 }
 
@@ -324,7 +427,7 @@ body {
 }
 
 .sound-button:focus-visible,
-.site-header__contact:focus-visible,
+.site-menu button:focus-visible,
 .site-header__logo:focus-visible {
   outline: 1px solid #b7c6d4;
   outline-offset: 4px;

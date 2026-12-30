@@ -19,7 +19,9 @@ function girth(y, turn) {
   const high = Math.max(0, y);
   let out = 1.95 * (1 - 0.70 * high / tall) + 0.10 * Math.sin(turn * 5 + y * 0.25) + 0.05 * Math.sin(turn * 11 - y * 0.4);
   for (const lobe of lobes) out += lobe.long * Math.exp(-((apart(turn, lobe.turn) / (0.17 + 0.05 * high)) ** 2)) * Math.exp(-high * 0.58);
-  return out;
+  // Near its top it runs out to a point.
+  const t = Math.min(1, Math.max(0, (high - 27) / 10.5));
+  return out * (1 - 0.95 * t * t * (3 - 2 * t));
 }
 const middle = (y) => [0.5 * Math.sin(y * 0.10) + 0.12 * Math.sin(y * 0.33), 0.4 * Math.sin(y * 0.08 + 1) - 0.34];
 
@@ -145,15 +147,20 @@ const outside = `
 const kindling = `
   ${drawing}
   uniform float uForm;
+  // Lit up, it is still no brighter than the forest on the screens before and after it.
+  const float calm = 0.34;
   uniform vec4 uFocus; // the part that has its turn, and how far it reaches
   uniform float uInto;
-  // While one part has its turn, the rest steps back into the dark.
+  // While one part has its turn, the rest steps back a little; all of it keeps the one colour.
   float turned(vec3 at) {
     vec3 off = (at - uFocus.xyz) / uFocus.w;
     float near = 1.0 / (1.0 + dot(off, off) * dot(off, off));
-    return 1.0 + uInto * (1.75 * near * near - 0.87);
+    return 1.0 + uInto * (0.45 * near * near - 0.38);
   }
-  float kindled(float seed) { return smoothstep(0.0, 0.35, uForm - 0.62 * fract(seed * 13.0)); }
+  // All of it lights up at once, so that it is never part bright and part dark.
+  float kindled(float seed) { return smoothstep(0.0, 1.0, uForm); }
+  // The leaves lie closer together towards the top, and each gives a little less there.
+  float level(float high) { return mix(1.12, 0.80, smoothstep(4.0, 36.0, high)); }
   attribute vec3 tint;
 `;
 
@@ -188,15 +195,15 @@ const barkVertex = `
     float foot = exp(-max(0.0, position.y) * 0.45);
     float strength = mix(0.08 + 0.55 * edge, 0.16 + 1.0 * edge + 1.15 * lit * lit + 0.35 * foot, uNear);
     vec3 color = mix(vec3(0.05, 0.34, 0.44), vec3(0.16, 0.62, 0.78), grain.y * lit);
-    // Higher up it turns to blue, and into the dark.
-    color = mix(color, vec3(0.12, 0.24, 0.62), 0.55 * smoothstep(5.0, 20.0, position.y));
     vLight = color * grain.x * strength * mix(1.0, 2.0, uNear) * exp(-max(0.0, away - 8.0) * 0.030) * smoothstep(0.4, 1.4, away);
     vLight *= 1.0 + 2.5 * step(0.985, grain.y) * uNear * (0.6 + 0.4 * sin(uTime * 1.3 + grain.y * 4000.0));
     float size = grain.z * uHeight * projectionMatrix[1][1] * 0.5 / max(0.3, away);
     float shown = clamp(size, 1.3, uHeight * 0.010);
     vLight *= min(1.0, 0.3 + size / shown) ;
-    vec3 bright = tint * grain.x * (0.9 + 1.6 * max(0.0, dot(facing, normalize(vec3(-0.75, 0.55, 0.35)))) + 1.1 * edge) * min(1.0, 0.45 + size / shown);
+    vec3 bright = calm * tint * grain.x * (0.9 + 1.6 * max(0.0, dot(facing, normalize(vec3(-0.75, 0.55, 0.35)))) + 1.1 * edge) * min(1.0, 0.45 + size / shown);
     vLight = mix(vLight, bright * (1.0 + 2.5 * step(0.975, grain.y) * (0.5 + 0.5 * sin(uTime * 1.4 + grain.y * 4001.0))), kindled(grain.y));
+    // Drawn in, its grains crowd together, and each gives less.
+    vLight *= 1.0 - 0.6 * trunk * smoothstep(0.0, 0.5, uHidden);
     float turn = turned(position);
     vLight = vLight * turn + vec3(0.34, 0.92, 1.0) * ((0.3 + grain.x) * rising() * (0.33 + turn));
     // Its outline stays, as thin as glass, so that the core inside can be seen (giant-roots.js).
@@ -238,7 +245,7 @@ const leafVertex = `
       float size = 0.027 * pixel;
       float shown = clamp(size, 2.0, uHeight * 0.014);
       vLight = color * mix(0.34, 0.60, uNear) * exp(-max(0.0, away - 10.0) * 0.024) * min(1.0, 0.25 + 0.75 * size / shown) * smoothstep(0.4, 1.6, away);
-      vLight = mix(vLight, tint * light * 0.62 * min(1.0, 0.4 + size / shown), kindled(seed)) * turned(position) * leftOf(position);
+      vLight = mix(vLight, calm * level(position.y) * tint * light * 0.62 * min(1.0, 0.4 + size / shown), kindled(seed)) * turned(position) * leftOf(position);
       gl_PointSize = shown;
     }
     gl_Position = projectionMatrix * view;
@@ -370,11 +377,11 @@ function* paint(density, ground) {
     to.position.push(hung.x + x, hung.y + y, hung.z + z);
     to.grain.push(a, b);
   };
-  const spray = (place, turn, light) => {
+  const spray = (place, turn, light, big = 1) => {
     hung = place;
     const way = turn + between(-0.8, 0.8);
     leafSpray(leaf, random, {
-      root: origin, out: new Vector3(Math.cos(way), 0, Math.sin(way)), side: new Vector3(-Math.sin(way), 0, Math.cos(way)), long: between(1.1, 1.9), light, height: 0,
+      root: origin, out: new Vector3(Math.cos(way), 0, Math.sin(way)), side: new Vector3(-Math.sin(way), 0, Math.cos(way)), long: between(1.1, 1.9) * big, light, height: 0,
     });
   };
   const boughs = 19;
@@ -384,7 +391,9 @@ function* paint(density, ground) {
     let turn = bough * 2.4 + between(-0.3, 0.3);
     // None grows straight at the visitor, where it would hide the trunk.
     if (bough < 14 && apart(turn, toView) < 0.75) turn += 1.2;
-    const long = (10.8 - 5.0 * bough / boughs) * between(0.85, 1.15);
+    // The upper ones go out to either side in turn, each shorter than the one below, so that they lie in layers.
+    if (bough >= 14) turn = toView + (bough % 2 ? -1 : 1) * (1.45 + 0.25 * Math.sin(bough * 2.3));
+    const long = (10.8 - 5.0 * bough / boughs) * between(0.85, 1.15) * (bough < 14 ? 1 : 1 - 0.07 * (bough - 13));
     const [mx, mz] = middle(high);
     const inside = girth(high, turn) * 0.7;
     const [line, radii] = [[], []];
@@ -421,10 +430,47 @@ function* paint(density, ground) {
       }
     }
   }
+
+  // The top: short boughs all round, ever shorter up to the tip, so that the trunk does not end bare.
+  const tip = 37.5;
+  const lead = Array.from({ length: 12 }, (_, at) => {
+    const y = 30 + (tip - 30) * at / 11;
+    const [mx, mz] = middle(y);
+    return new Vector3(mx, y, mz);
+  });
+  tube(lead, lead.map(({ y }) => girth(y, 0)), 120 * density, 0.8);
+  const uppers = 9;
+  for (let bough = 0; bough < uppers; bough++) {
+    yield;
+    const part = bough / (uppers - 1);
+    const high = 31.7 + 5.0 * part ** 0.9;
+    // To either side in turn as the ones below, and now and then one to the back.
+    const turn = toView + (bough % 2 ? 1 : -1) * (1.5 + 0.35 * Math.sin(bough * 1.9));
+    const long = (4.3 * (1 - part) + 0.75) * between(0.92, 1.08);
+    const [mx, mz] = middle(high);
+    const line = Array.from({ length: 11 }, (_, at) => {
+      const t = at / 10;
+      const way = turn + 0.18 * Math.sin(bough + t * 4);
+      return new Vector3(mx + Math.cos(way) * long * t, high + long * (0.40 * t - 0.22 * t * t), mz + Math.sin(way) * long * t);
+    });
+    tube(line, line.map((_, at) => (0.05 + 0.14 * (1 - part)) * (1 - 0.8 * at / 10)), 120 * density, 0.75);
+    const big = 0.45 + 0.35 * (1 - part);
+    for (let at = 3; at <= 10; at++) {
+      if (random() > 0.5 + 0.5 * density) continue;
+      spray(line[at], turn, between(0.6, 1.1), big);
+      if (at < 10) for (const hand of [-1, 1]) {
+        const reach = between(0.3, 0.9) * (0.35 + 0.65 * (1 - part));
+        const way = turn + hand * between(0.7, 1.1);
+        spray(new Vector3(line[at].x + Math.cos(way) * reach, line[at].y + 0.05, line[at].z + Math.sin(way) * reach), way, between(0.55, 1.05), big);
+      }
+    }
+  }
+  // The tip itself: a few small sprays round it.
+  for (let one = 0; one < 5; one++) spray(new Vector3(lead[11].x, tip - 0.25 * (one % 2), lead[11].z), one * 1.26, between(0.8, 1.1), 0.42);
   return { bark, leaves, shade, black, trunkPlaces, limbs, roots };
 }
 
-/** The four parts of it that are marked, each by where it is seen: across, and up. */
+/** The four parts of it that are marked, each by where it is seen, across and up; and for the boughs, where the climb comes to them. */
 function marked(limbs, roots) {
   const across = ({ x, z }) => x * Math.sin(toView) - z * Math.cos(toView);
   const closest = (lines, side, up) => lines.flat().reduce((best, one) => (Math.hypot(across(one) - side, one.y - up) < Math.hypot(across(best) - side, best.y - up) ? one : best));
@@ -434,10 +480,10 @@ function marked(limbs, roots) {
     return new Vector3(x + Math.cos(toView) * out, up, z + Math.sin(toView) * out);
   };
   return [
-    { name: "Roots", step: "Understand", at: closest(roots.map((line) => line.filter(({ x, z }) => x * Math.cos(toView) + z * Math.sin(toView) > 0.5)), -5, 0) },
-    { name: "Trunk", step: "Build", at: trunk(7) },
-    { name: "Boughs", step: "Connect", at: closest(limbs, 6.5, 12.5) },
-    { name: "Crown", step: "Keep improving", at: closest(limbs, -6, 19) },
+    { at: closest(roots.map((line) => line.filter(({ x, z }) => x * Math.cos(toView) + z * Math.sin(toView) > 0.5)), -5, 0) },
+    { at: trunk(4.4) },
+    { at: closest(limbs, 9, 12.2), climb: closest(limbs, 6.5, 12.5) },
+    { at: closest(limbs, -4.5, 26.5), climb: closest(limbs, -6, 19) },
   ];
 }
 
@@ -521,7 +567,7 @@ export function* createGiant({ uTime, uHeight, density }) {
   group.add(deep.group);
   spots[0].under = deep.mark;
   // Where the light lies while each part has its turn, and how far it reaches.
-  const parts = [[new Vector3(0, 0, 0), 7.5], [new Vector3(0, 7, 0), 5.5], [spots[2].at, 6], [spots[3].at, 6.5]].map(([{ x, y, z }, reach]) => new Vector4(x, y, z, reach));
+  const parts = [[new Vector3(0, 0, 0), 7.5], [new Vector3(0, 7, 0), 5.5], [spots[2].climb, 6], [spots[3].climb, 6.5]].map(([{ x, y, z }, reach]) => new Vector4(x, y, z, reach));
   return {
     group,
     /** The places that are marked in the picture (see nodes.js). */
@@ -548,7 +594,7 @@ export function* createGiant({ uTime, uHeight, density }) {
       const all = climb.turns.reduce((sum, turn) => sum + turn, 0);
       if (!all) return;
       // Seen from further back, more of it stays in the light.
-      const spread = 1 + 1.3 * Math.max(climb.acts[2].back * (1 - climb.acts[2].close), climb.acts[3].back * (1 - climb.acts[3].close));
+      const spread = 1 + 1.3 * climb.back;
       uFocus.value.set(0, 0, 0, 0);
       climb.turns.forEach((turn, index) => uFocus.value.addScaledVector(parts[index], turn / all));
       uFocus.value.w *= spread;

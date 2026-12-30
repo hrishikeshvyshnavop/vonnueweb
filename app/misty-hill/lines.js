@@ -7,9 +7,11 @@ import { lingering } from "../linger";
  * @typedef {object} Line
  * @property {number} from
  * @property {number} [to] Where it goes, if there is a while without words after it.
+ * @property {string} [eyebrow] A small line above the title.
  * @property {string[]} [title] In large letters, line by line.
  * @property {string[]} [say] In smaller ones, sentence by sentence.
  * @property {string} [text] The small text beneath.
+ * @property {string} [ask] A button to the contact screen, in place of the one to scroll on.
  * @property {boolean} [leaves] There are leaves behind it, so on phones it stands under them.
  */
 
@@ -25,17 +27,20 @@ export const lines = [
   {
     from: 0,
     to: 0.2,
-    title: ["We build", "what lasts"],
-    text: "Turning early momentum into durable adoption, revenue, and long-term ecosystem value.",
+    eyebrow: "Technology partner for enterprises and startups",
+    title: ["Architecting the", "AI-native enterprise"],
+    text: "We help you decide what to build, engineer it, and keep it running.",
   },
-  { from: 0.53, say: ["Something old is standing out there, and still growing."], leaves: true },
-  { from: 0.61, say: ["Every system has roots.", "Come and see ours."], leaves: true },
+  { from: 0.53, say: ["We embed. We build."], leaves: true },
+  { from: 0.6, say: ["We don’t stop until", "it’s in production."], ask: "Start a conversation", leaves: true },
+  { from: 0.67, say: ["We use artificial intelligence", "to help you reimagine your business", "through a digital lens."], leaves: true },
   // The root is alight by now, and leads into the forest (see trail.js).
-  { from: 0.7, say: ["Ours began here."], text: "In the hills of Wayanad, Kerala.", leaves: true },
+  { from: 0.74, say: ["Our breadth of capabilities", "and the depth of our expertise"], leaves: true },
+  { from: 0.81, say: ["will help you build more", "impactful products."], leaves: true },
 ];
 /** Where the last line goes, and where the forest's own words take over. */
 export const parting = 0.88;
-/** Where "And here we stayed." comes, by the scroll itself: it does not wait for the picture to catch up. */
+/** Where the first words of the forest come, by the scroll itself: it does not wait for the picture to catch up. */
 export const following = 0.92;
 export const arrival = 0.95;
 

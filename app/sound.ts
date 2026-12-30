@@ -8,8 +8,7 @@
  * On the preloader there are soft keys under the typing and a slow, quiet tune, with the forest far
  * behind them; as the hill comes in, a chord opens and the forest comes near.
  *
- * Most browsers only let sound start from a click or key press. So it starts by itself where that is
- * allowed, and otherwise with the first click or key on the preloader. The icon in the corner switches it.
+ * Every visit starts muted. Only the icon in the corner turns it on.
  */
 
 type Listener = (enabled: boolean) => void;
@@ -21,8 +20,6 @@ let opening: Opening | undefined;
 
 /** The preloader's typing: when each letter comes, and how long the typing has run (undefined if it does not), both in milliseconds. */
 type Opening = { letters: { letter: string; at: number }[]; elapsed: () => Promise<number | undefined> };
-
-const choice = "vonnue-sound";
 
 export function soundEnabled() {
   return enabled;
@@ -41,49 +38,15 @@ export function setSound(next: boolean) {
     ambience = createAmbience(new Context());
   }
   enabled = next;
-  try { localStorage.setItem(choice, next ? "on" : "off"); } catch {}
   ambience?.setOn(next);
   if (next && opening) ambience?.open(opening);
   listeners.forEach((listener) => listener(next));
 }
 
-/** The preloader is up: its sounds play as soon as sound may. Returns what to do when it is taken away. */
+/** The preloader is up: if the sound is turned on meanwhile, its keys and tune play. Returns what to do when it is taken away. */
 export function openSound(next: Opening) {
   opening = next;
-  let over = false;
-  const begin = () => { if (!over && !enabled) setSound(true); };
-  const onGesture = (event: Event) => {
-    // The icon does its own switching, and these keys are for moving about.
-    if (event.target instanceof Element && event.target.closest(".sound-button")) return void stopWaiting();
-    if (event instanceof KeyboardEvent && (event.repeat || event.ctrlKey || event.metaKey || event.altKey || ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"].includes(event.key))) return;
-    stopWaiting();
-    begin();
-  };
-  const stopWaiting = () => {
-    window.removeEventListener("click", onGesture);
-    window.removeEventListener("keydown", onGesture);
-  };
-  window.addEventListener("click", onGesture);
-  window.addEventListener("keydown", onGesture);
-
-  // A context that runs without any click shows that sound is allowed here. Not for those who turned it off.
-  let refused = false;
-  try { refused = localStorage.getItem(choice) === "off"; } catch {}
-  const probe = !refused && !enabled && window.AudioContext ? new AudioContext() : undefined;
-  const heard = () => {
-    if (probe?.state !== "running") return;
-    void probe.close();
-    begin();
-  };
-  probe?.addEventListener("statechange", heard);
-  heard();
-
-  return () => {
-    over = true;
-    opening = undefined;
-    stopWaiting();
-    if (probe && probe.state !== "closed") void probe.close();
-  };
+  return () => { opening = undefined; };
 }
 
 /** The preloader clears: its tune ends on an open chord, and the forest comes near. */

@@ -26,11 +26,6 @@ const besides = (past) => acts.reduce((since, { at, held }) => since - Math.min(
 export const closeUps = [
   { side: -11.8, near: 4.2, high: -6 }, { side: 0.1, near: -0.3, high: 4.4 }, { side: 12.4, near: 3.6, high: 12.2 }, { side: -11, near: 3.2, high: 26.5 },
 ];
-/** How the view goes round each of them: from which side to which, how far off, and from how high above it, all from first to last. */
-const rounds = [
-  { swing: [0.75, -0.65], off: [4.9, 3.9], rise: [1.3, 0.1] }, { swing: [-0.7, 0.8], off: [4.0, 3.7], rise: [-1.2, 0.4] },
-  { swing: [-0.6, 0.6], off: [5.4, 4.2], rise: [-0.7, 0.8] }, { swing: [0.6, -0.6], off: [5.4, 4.2], rise: [-0.5, 1.0] },
-];
 /** By how many screens this puts off what comes after it. */
 const delay = stopped - stop.slow;
 /** Where something stands in the scroll that would be `screen` screens in without the stop. */
@@ -87,61 +82,98 @@ export function asideAt(fraction) {
   return {
     near: ease(ramp(0.2, 2.5, past)) * (1 - ease(ramp(stopped - 1.9, stopped + 0.4, past))),
     form: ramp(2.9, 4.4, since) * (1 - ramp(16.5, 17.9, since)),
-    // On the climb only the part that has its turn is marked; at the end all four of them are, and joined.
-    nodes: Math.max(ramp(5.75, 5.85, since) * (1 - ramp(12.15, 12.25, since)), ramp(12.9, 14.4, since)) * (1 - ramp(16.2, 16.7, since)),
+    // At the end of the climb all four of its parts are marked, and joined.
+    nodes: ramp(13.5, 14.7, since) * (1 - ramp(16.2, 16.7, since)),
     /** The view goes slowly round it all the while. */
     round: 0.6 * ramp(2.9, 5.0, since) + 0.4 * ramp(5.0, 17.9, since),
   };
 }
 
-// The climb: from the whole giant down through the ground, to where its roots hang (giant-roots.js), up the trunk, out along a bough and into the crown, and
-// back again. When, in screens since the walk slowed down; then how far from its middle the view stands, how
-// high, and what it looks at, across and up; and how high the light has risen in it (see giant.js).
-const climb = [
-  [5.0, 28, 8.5, 1.7, 10.7, -12],
-  [6.0, 20, -0.6, 4.2, -6.4, -3], [7.05, 17.5, -3.2, 4.2, -8.4, 2],
-  [7.7, 9.5, 5.2, 2.0, 6.0, 7], [8.6, 9.5, 7.4, 2.0, 8.2, 11],
-  [9.4, 13, 11.2, 6.6, 12.0, 18], [10.3, 12.5, 11.6, 8.0, 12.6, 25],
-  [11.1, 13.5, 16.0, -0.4, 19.4, 32], [12.0, 13.5, 17.4, -0.4, 20.6, 42],
-  [13.0, 28, 8.5, 1.7, 10.7, 46],
+/**
+ * The climb, the life of a piece of software on the tree: one route for the camera, with a rest for every step. It sinks once, from the
+ * foot of the giant, where the clients are shown, to its roots, and from there it only rises: up the trunk, out along a bough and into the
+ * crown. Then it draws back to the whole of it. Each leg is one sweep, with no halt and no turning back on the way.
+ *
+ * When it rests, in screens since the walk slowed down: at its foot, once in each of the acts, and at the whole giant.
+ */
+const rests = [2.75, ...acts.map(({ at, held }, act) => at + acts.slice(0, act).reduce((sum, other) => sum + other.held, 0) + 0.74 * held), 13.9 + acts.reduce((sum, { held }) => sum + held, 0)];
+/** Where the eye rests in each act, from the middle of what it looks at (see `closeUps`): to the right, toward the visitor, and up. */
+const eyes = [[0.35, 4.4, 0.7], [0.1, 3.85, -0.45], [-0.1, 4.8, 0.05], [2.3, 9.7, 2.9]];
+/**
+ * What the camera passes on each leg: how far along it, from 0 to 1, then where the eye is, and what it looks at, both
+ * from the foot of the giant: to the right, toward the visitor, and up.
+ */
+const passes = [
+  [[0.32, [-1.4, 11.6, -2.1], [-1.2, 0.4, -1.4]], [0.64, [-6.6, 11.6, -4.3], [-6.2, 2, -5]]],
+  [[0.3, [-6.5, 11.5, -3], [-4.5, 1.5, -2.6]], [0.5, [-1.2, 10.5, 0.7], [-0.6, 0, 1.5]], [0.75, [0.6, 7, 2.6], [0.2, 0, 3.4]]],
+  [[0.32, [2.4, 8.5, 6.2], [1.5, 0, 6.6]], [0.66, [8, 11, 9.8], [7, 1.8, 10]]],
+  [[0.35, [7.5, 15, 16.5], [5, 1.5, 15.8]], [0.68, [-1.5, 16.5, 24], [-3.5, 2, 21.5]]],
+  [[0.3, [-5.5, 23, 26], [-6, 1.5, 23.5]]],
 ];
-/** Where the view draws back to in each act, in the same order: until the trees on both sides are in view, or the trunk from the foot up. */
-const wide = [[29.5, -4.4, -0.2, -5.8], [16, 4.4, 0, 6.2], [25, 10, 0, 12.5], [26, 23.5, 0, 25.5]];
-/** How far it is into the climb, and how much each of the four parts has its turn, each 0 to 1. */
+/** Which leg a place is on, and how far along it, from 0 to 1. */
+function legAt(past) {
+  const leg = Math.min(rests.length - 2, Math.max(0, rests.findLastIndex((at) => past >= at)));
+  return { leg, gone: ramp(rests[leg], rests[leg + 1], past) };
+}
+/** One smooth line through all that is passed on a leg, that never swings beyond any of it. */
+function along(keys, gone) {
+  const to = Math.min(keys.length - 1, Math.max(1, keys.findIndex(([at]) => gone <= at)));
+  const long = (key) => keys[key][0] - keys[key - 1][0];
+  const u = (gone - keys[to - 1][0]) / long(to);
+  return keys[0][1].map((_, axis) => {
+    const pace = (key) => (keys[key][1][axis] - keys[key - 1][1][axis]) / long(key);
+    const slope = (key) => {
+      if (key === 0 || key === keys.length - 1) return 0.5 * pace(Math.max(1, key));
+      const [before, after] = [pace(key), pace(key + 1)];
+      return before * after <= 0 ? 0 : 2 * before * after / (before + after);
+    };
+    const [from, end] = [keys[to - 1][1][axis], keys[to][1][axis]];
+    return from * (1 + 2 * u) * (1 - u) ** 2 + end * u * u * (3 - 2 * u) + long(to) * (slope(to - 1) * u * (1 - u) ** 2 - slope(to) * u * u * (1 - u));
+  });
+}
+/** Where the eye is on the climb, and what it looks at. `end` is the view it sets out from, or the one it comes to at last. */
+function routeAt(past, end) {
+  const { leg, gone } = legAt(past);
+  const rest = (index) => {
+    if (index === 0 || index === rests.length - 1) return end;
+    const { side, near, high } = closeUps[index - 1];
+    const [right, toward, up] = eyes[index - 1];
+    return [[side + right, near + toward, high + up], [side, near, high]];
+  };
+  const keys = [[0, ...rest(leg)], ...passes[leg], [1, ...rest(leg + 1)]];
+  return [1, 2].map((what) => along(keys.map((key) => [key[0], key[what]]), gone));
+}
+/** How high the light has risen in the giant at each rest (see giant.js). */
+const risen = [-12, 2, 11, 25, 42, 46];
+/** How far it is into the climb, and how much each of the four parts has its turn, each 0 to 1. All of it goes by the way of the camera. */
 export function climbAt(fraction) {
   const past = fraction * screens - stop.at;
-  const since = besides(past);
-  const last = climb.length - 1;
-  const next = since >= climb[last][0] ? last : Math.max(1, climb.findIndex(([at]) => since < at));
-  const [from, to] = [climb[next - 1], climb[next]];
-  const t = ease(ramp(from[0], to[0], since));
-  const [, ...stand] = from.map((value, index) => value + (to[index] - value) * t);
-  let before = 0;
-  const played = acts.map(({ at, held }) => {
-    const go = ramp(0, held, past - before - at);
-    before += held;
-    const stays = 1 - ease(ramp(0.88, 1, go));
-    return {
-      /** How far the view has drawn back, how far things have grown, how firmly they hold, how close the view has come, and how far round. */
-      back: ease(ramp(0, 0.24, go)) * stays, grown: ramp(0.07, 0.42, go), joined: ease(ramp(0.38, 0.5, go)), close: ease(ramp(0.5, 0.65, go)) * stays, circling: ramp(0.5, 1, go), stays,
-    };
+  const { leg, gone } = legAt(past);
+  /** From 0 to 1 between two places on one leg: 0 on all before it, and 1 on all after. */
+  const on = (which, from, to) => (leg < which ? 0 : leg > which ? 1 : ramp(from, to, gone));
+  const played = acts.map((_, act) => {
+    // It grows while the camera is on its way, and has taken hold by the time it rests. Once out of sight it lets go again.
+    const stays = 1 - ease(on(act + 1, 0.14, 0.4));
+    return { stays, grown: on(act, 0.42, 0.84) * stays, joined: ease(on(act, 0.74, 0.95)) * stays };
   });
-  const [far, high, across, up, risen] = stand.map((value, index) => played.reduce((sum, { back }, act) => sum + ((wide[act][index] ?? value) - value) * back, value));
-  const rooted = ease(ramp(5.85, 6.15, since)) * (1 - ease(ramp(6.9, 7.15, since)));
-  const turns = [3, 5, 7].map((index) => ease(ramp(climb[index][0] - 0.5, climb[index][0], since)) * (1 - ease(ramp(climb[index + 1][0], climb[index + 1][0] + 0.4, since))));
-  const into = ease(ramp(5.0, 5.8, since)) * (1 - ease(ramp(12.2, 13.0, since)));
-  const under = ease(ramp(5.0, 5.55, since)) * (1 - ease(ramp(7.3, 7.8, since)));
-  // The roots grow as the view sinks to them, and draw in again as it leaves.
-  const drawn = 1 - ease(ramp(7.15, 7.8, since));
-  const grown = ramp(5.25, 6.6, since) * drawn;
-  // Meanwhile the tree above them draws in to the point they hang from (see giant.js).
-  const hidden = ramp(5.0, 6.15, since) * (1 - ramp(7.05, 7.8, since));
-  played[0].stays = drawn;
-  for (const act of played) {
-    act.grown *= act.stays;
-    act.joined *= act.stays;
-  }
-  return { far, high, across, up, risen, turns: [rooted, ...turns], into, under, grown, hidden, acts: played, away: far + (5 - far) * Math.max(...played.map(({ close }) => close)) };
+  // Through the ground, on the way down and on the way up.
+  const under = ease(on(0, 0.24, 0.4)) * (1 - ease(on(1, 0.38, 0.5)));
+  // Once it is out of the picture the tree above the roots draws in to the point they hang from (see giant.js).
+  const hidden = on(0, 0.4, 0.55) * (1 - on(1, 0.26, 0.44));
+  const turns = acts.map((_, act) => ease(on(act, 0.45, 0.85)) * (1 - ease(on(act + 1, 0.15, 0.55))));
+  const [eye, goal] = past > rests[0] && past < rests.at(-1) ? routeAt(past, leg ? farOff : atFoot) : farOff;
+  return {
+    past, under, hidden, turns, acts: played,
+    into: ease(on(0, 0.05, 0.4)) * (1 - ease(on(4, 0.35, 0.85))),
+    // The roots grow as the view sinks to them, and draw in again as it leaves.
+    grown: on(0, 0.12, 0.62) * (1 - ease(on(1, 0.3, 0.55))),
+    risen: risen[leg] + (risen[leg + 1] - risen[leg]) * ease(gone),
+    /** How far the picture moves over for the words, from the first of them to the last. */
+    aside: ease(on(0, 0.45, 0.9)) * (1 - ease(on(4, 0.1, 0.8))),
+    /** How far back it stands on the way out to the boughs and the crown, and how far what it looks at is away. */
+    back: leg === 2 || leg === 3 ? Math.sin(Math.PI * gone) : 0,
+    away: Math.hypot(...eye.map((at, axis) => at - goal[axis])),
+  };
 }
 const through = ({ from, to }, fraction) => Math.min(1, Math.max(0, (fraction - from) / (to - from)));
 
@@ -186,16 +218,22 @@ function pass(what, screen, to) {
     .addScaledVector(end[what], 3 * t2 - 2 * t3).addScaledVector(slopes[index][what], (t3 - t2) * long);
 }
 
-/** How far the view has left the river for the seven places, how far it has come to the last, and how far each of them has grown, all 0 to 1. */
+/** How far the view has left the river for the seven places, and how far each of them has grown, all 0 to 1. */
 export function worksAt(fraction) {
   const screen = walkedScreens(fraction);
   const last = works.at + (works.count - 1) * works.apart;
   return {
     near: ease(ramp(works.at - 0.9, works.at - 0.3, screen)) * (1 - ease(ramp(last + 0.35, last + 1.3, screen))),
-    last: ease(ramp(last - 0.7, last, screen)),
     grown: stations.map((_, index) => ramp(works.at + index * works.apart - 0.6, works.at + index * works.apart + 0.05, screen)),
   };
 }
+
+/** From where the whole giant is seen, all of it, up to the tip: how far from its middle, how high, and what is looked at, across and up. */
+const stand = { far: 45, high: 15, across: 1.7, up: 18.3 };
+/** The same, as the climb counts it. */
+const farOff = [[0, 45, 15], [1.7, 0, 18.3]];
+/** And how its foot is seen, beside the clients. */
+const atFoot = [[-0.5, 10.2, -0.8], [-0.3, 0.5, 2.7]];
 
 const [aside, there, up] = [new Vector3(), new Vector3(), new Vector3(0, 1, 0)];
 
@@ -219,9 +257,11 @@ export function placeView(fraction, time, position, look, room = 1) {
   // Off the path, through the trees, up to the giant, and then back from it, until all of it is in view.
   const { near, form, round } = asideAt(fraction);
   if (near > 0) {
-    const back = ease(form);
+    const { past, under } = climbAt(fraction);
+    // The climb sets out from its foot; the whole of it is seen only after that.
+    const back = past < rests[1] ? 0 : ease(form);
     const turn = toView + 0.5 * (round - 0.5);
-    const { far, high, across, up, under, acts: played } = climbAt(fraction);
+    const { far, high, across, up } = stand;
     aside.set(lookout.x, 0, -lookout.ahead);
     aside.x += (giantAt.x + Math.cos(turn) * far - aside.x) * back;
     aside.z += (-giantAt.ahead + Math.sin(turn) * far - aside.z) * back;
@@ -230,20 +270,23 @@ export function placeView(fraction, time, position, look, room = 1) {
     position.y += (surfaceAt(position.x, -position.z) + 1.55 + breath - position.y) * near;
     const foot = surfaceAt(giantAt.x, giantAt.ahead);
     const level = foot + high;
-    const clear = Math.max(level, surfaceAt(position.x, -position.z) + 1.2);
-    position.y += (clear + (level - clear) * under + breath - position.y) * back;
+    position.y += (Math.max(level, surfaceAt(position.x, -position.z) + 1.2) + breath - position.y) * back;
     // It stands a little to the left, with room for words beside it.
     aside.set(giantAt.x - 0.6 * (1 - back) + Math.sin(turn) * across * back, foot + 2.7 + (up - 2.7) * back, -giantAt.ahead - Math.cos(turn) * across * back);
     look.lerp(aside, near);
-    played.forEach(({ close, circling }, act) => {
-      if (!close) return;
+    if (past > rests[0] && past < rests.at(-1)) {
       const [rightX, rightZ, towardX, towardZ] = [Math.sin(toView), -Math.cos(toView), Math.cos(toView), Math.sin(toView)];
-      const spot = (side, near, high) => aside.set(giantAt.x + rightX * side + towardX * near, foot + high, -giantAt.ahead + rightZ * side + towardZ * near);
-      const [swing, off, rise] = ["swing", "off", "rise"].map((way) => rounds[act][way][0] + (rounds[act][way][1] - rounds[act][way][0]) * circling);
-      const { side, near, high } = closeUps[act];
-      position.lerp(spot(side + Math.sin(swing) * off, near + Math.cos(swing) * off, high + rise + breath * 2), close);
-      look.lerp(spot(side, near, high), close);
-    });
+      const fromFoot = ({ x, y: up, z }) => [(x - giantAt.x) * rightX + (z + giantAt.ahead) * rightZ, (x - giantAt.x) * towardX + (z + giantAt.ahead) * towardZ, up - foot];
+      const [eye, goal] = routeAt(past, [fromFoot(position), fromFoot(look)]);
+      const put = (to, [side, near, high]) => to.set(giantAt.x + rightX * side + towardX * near, foot + high, -giantAt.ahead + rightZ * side + towardZ * near);
+      // At rest it still drifts a little.
+      const held = Math.min(1, 6 * Math.min(...rests.map((at) => Math.abs(past - at))) + 0.35);
+      eye[0] += 0.16 * held * Math.sin(time * 0.24);
+      eye[2] += 0.08 * held * Math.sin(time * 0.31);
+      put(position, eye);
+      put(look, goal);
+      position.y = Math.max(position.y, position.y + (surfaceAt(position.x, -position.z) + 0.7 - position.y) * (1 - under));
+    }
   }
   const { near: visiting } = worksAt(fraction);
   if (visiting > 0) {

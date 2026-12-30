@@ -296,15 +296,61 @@ const scenes = [
       for (let leaf = 0; leaf < 4; leaf++) spray(way(0.35 + 0.21 * leaf, new Vector3()), turn + between(-0.8, 0.8), between(0.6, 0.95), 1, Math.min(0.92, born + 0.12 + 0.05 * leaf));
     }
   },
-  // The forest glows through the night: small lights come on all round, over the water and up among the trees.
-  ({ add, between, random }) => {
-    for (let fly = 0; fly < 420; fly++) {
-      const z = 2 - 30 * random();
-      add(between(-1, 1) * (3.5 + 0.35 * -z), 0.3 + 9 * random() ** 1.7, z, 1.7, between(0.08, 0.17), 0.1 + random() * 0.75);
+  // A grown tree, watched over day and night: light goes round it without end, past a point for each hour of the day.
+  ({ add, lay, limb, spray, between, random }) => {
+    lay("land");
+    for (let root = 0; root < 9; root++) {
+      const [turn, long, bend] = [root / 9 * Math.PI * 2 + 0.3, between(0.7, 1.5), random() * 6];
+      limb((t, to) => to.set(Math.cos(turn) * long * t + 0.08 * Math.sin(t * 7 + bend), 0.12 * (1 - t) + 0.03, Math.sin(turn) * long * t), (t) => 0.09 * (1 - 0.9 * t) + 0.006, [0.02, 0.14], 0.7, 7, 90);
     }
-    for (let mote = 0; mote < 2600; mote++) {
-      const z = 2 - 26 * random();
-      add(between(-1, 1) * (3 + 0.3 * -z), 0.2 + 8 * random() ** 1.5, z, between(0.2, 0.8), 0.02, random() * 0.8, 0.5);
+    lay(null);
+    const trunk = (t, to) => to.set(0.1 * Math.sin(t * 4), -0.1 + 3.2 * t, 0);
+    limb(trunk, (t) => 0.2 * (1 - t) ** 0.7 + 0.02 + 0.22 * Math.exp(-t * 12), [0.02, 0.24], 1, 22, 110);
+    // A round, full crown.
+    for (let bough = 0; bough < 18; bough++) {
+      const t0 = 0.42 + 0.56 * bough / 17;
+      const turn = bough * 2.4;
+      const high = (t0 - 0.42) / 0.56;
+      const long = 1.55 * Math.sqrt(1 - (high * 0.85) ** 2);
+      const start = trunk(t0, new Vector3());
+      const born = 0.12 + 0.24 * t0;
+      const way = (t, to) => to.set(start.x + Math.cos(turn) * long * t, start.y + (0.5 + 0.55 * high) * t - 0.25 * t * t, Math.sin(turn) * long * t);
+      limb(way, (t) => 0.06 * (1 - 0.85 * t) + 0.006, [born, born + 0.12], 0.8, 7, 90);
+      for (let leaf = 0; leaf < 7; leaf++) spray(way(0.3 + 0.11 * leaf, new Vector3()), turn + between(-0.9, 0.9), between(0.55, 0.85), 1.1, Math.min(0.6, born + 0.1 + 0.035 * leaf));
+    }
+    // The rounds. Each closes on itself, so that the light on it never stops.
+    const middle = 2.05;
+    const round = (turn, { wide, tilt, roll }, off = 0) => {
+      const [x, z] = [Math.cos(turn) * (wide + off), Math.sin(turn) * (wide + off)];
+      const y = -z * Math.sin(tilt);
+      return [x * Math.cos(roll) - y * Math.sin(roll), middle + x * Math.sin(roll) + y * Math.cos(roll), z * Math.cos(tilt)];
+    };
+    const rounds = [{ wide: 2.35, tilt: 0.34, roll: -0.16, waves: 2, light: 1 }, { wide: 2.15, tilt: 0.95, roll: 0.62, waves: 3, light: 0.6 }, { wide: 2.15, tilt: 0.95, roll: -0.85, waves: 3, light: 0.6 }];
+    rounds.forEach((own, index) => {
+      const threads = index ? 4 : 9;
+      const count = 1500;
+      for (let thread = 0; thread < threads; thread++) {
+        const off = (thread - (threads - 1) / 2) * 0.022;
+        for (let dot = 0; dot < count; dot++) {
+          const share = dot / count;
+          add(...round(share * Math.PI * 2, own, off), own.light * between(0.7, 1), 0.012, 0.5 + 0.1 * index + 0.28 * share, 0, share * own.waves * Math.PI * 2 / 2.6);
+        }
+      }
+    });
+    for (let hour = 0; hour < 24; hour++) {
+      const [x, y, z] = round(hour / 24 * Math.PI * 2, rounds[0]);
+      const born = 0.52 + 0.28 * hour / 24;
+      add(x, y, z, 2, 0.05, born);
+      for (let dot = 0; dot < 70; dot++) {
+        const [turn, out] = [random() * Math.PI * 2, 0.045 + 0.05 * (hour % 6 ? 0 : 1)];
+        add(x + Math.cos(turn) * out, y + Math.sin(turn) * out, z, 0.9, 0.008, born);
+      }
+    }
+    // Small lights come on all round.
+    lay("land");
+    for (let fly = 0; fly < 160; fly++) {
+      const z = 1 - 16 * random();
+      add(between(-1, 1) * (3 + 0.4 * -z), 0.3 + 6 * random() ** 1.7, z, 1.5, between(0.07, 0.14), 0.1 + random() * 0.75);
     }
   },
 ];

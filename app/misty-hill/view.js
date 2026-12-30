@@ -304,8 +304,8 @@ export function* createHillView(canvas, front) {
       camera.fov = camera.aspect < 1 ? 66 : 54; // as in the forest
       camera.updateProjectionMatrix();
       uniforms.uShape.value.set(Math.max(0.7, camera.aspect), 1);
-      // The tree stands to the left, over the first letter of the title but clear of the small text, and still in a narrow picture.
-      const x = -Math.min(7.9, Math.max(3.3, treeAhead * 0.45 * camera.aspect + (camera.aspect > 1 ? 1.1 : 0)));
+      // The tree stands to the left, just clear of the title, whose first letters say "AI", and still in a narrow picture.
+      const x = -(camera.aspect > 1 ? Math.min(11.6, 5.2 + 3 * camera.aspect) : Math.max(3.3, treeAhead * 0.45 * camera.aspect));
       tree.position.set(x, hillAt(x, treeAhead), -treeAhead);
       size();
     },

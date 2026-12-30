@@ -61,7 +61,7 @@ const beadFragment = `
 function* slopeMap() {
   const mesh = 0.2;
   const [left, back] = [-34, -12];
-  const [wide, long] = [Math.round(68 / mesh), Math.round((forestLength + 24) / mesh)];
+  const [wide, long] = [Math.round(98 / mesh), Math.round((forestLength + 24) / mesh)];
   const heights = new Float32Array(wide * long);
   for (let row = 0; row < long; row++) {
     if (row % 20 === 0) yield;
@@ -208,14 +208,14 @@ export function* createGround({ uTime, uHeight, uOpen, density = 1 }) {
     }
     const beads = cloud(dots, beadMaterial);
     // Round the giant, off the path, the ground is combed as finely, for while it is looked at.
-    if (Math.abs(start + stretch / 2 - giantAt.ahead) < 27) {
+    if (Math.abs(start + stretch / 2 - giantAt.ahead) < 33) {
       dots = { position: [], bead: [] };
-      for (let index = 0; index < 2600 * density; index++) {
+      for (let index = 0; index < 1150 * density; index++) {
         if (index % 100 === 0) yield;
-        const [x, ahead] = [giantAt.x + (random() + random() - 1) * 27, start + random() * stretch];
-        const off = Math.hypot(x - giantAt.x, ahead - giantAt.ahead) * 0.5;
-        // Short blades that lie every way, as moss and fallen leaves do, with no long lines to them.
-        draw(x, ahead, 6, 0.016 + random() * 0.03, 0.25 + random() ** 3 * 0.75, 3.5, off);
+        const [x, ahead] = [giantAt.x + (index % 2 ? random() + random() - 1 : random() * 2 - 1) * 42, start + random() * stretch];
+        const off = Math.hypot(x - giantAt.x, ahead - giantAt.ahead) * 0.36;
+        // The same combed lines as along the path, but longer, since they are seen from further off.
+        draw(x, ahead, 14, 0.1 + random() * 0.06, 0.36 + random() ** 2 * 0.7, 0.12, off);
       }
       cloud(dots, besideMaterial).visible = false;
     }
@@ -225,19 +225,24 @@ export function* createGround({ uTime, uHeight, uOpen, density = 1 }) {
   // And the land behind it, as far as its trees stand.
   let far = { position: [], bead: [] };
   const seat = { x: 0, ahead: 0 };
-  for (let index = 0; index < 15000 * density; index++) {
+  for (let index = 0; index < 4300 * density; index++) {
     if (index % 500 === 0) yield;
     const [deep, side] = [6 + 44 * random(), (random() * 2 - 1) * 48];
     seat.x = giantAt.x - Math.cos(toView) * deep + Math.sin(toView) * side;
     seat.ahead = giantAt.ahead + Math.sin(toView) * deep + Math.cos(toView) * side;
     if (seat.ahead > forestLength || fromRiver(seat.x, seat.ahead) < 0.1) continue;
     const seed = random();
-    const turn = random() * Math.PI * 2;
     const strength = 0.3 + 0.7 * random() ** 2;
-    for (let at = 0; at < 4; at++) {
-      const [x, ahead] = [seat.x + Math.cos(turn) * at * 0.05, seat.ahead + Math.sin(turn) * at * 0.05];
-      far.position.push(x, heightAt(x, ahead) + 0.02 + at * 0.012, -ahead);
-      far.bead.push(0.014 + 0.004 * at, seed, 6, strength * (0.4 + 0.2 * at));
+    let { x, ahead } = seat;
+    for (let at = 0; at < 14; at++) {
+      far.position.push(x, heightAt(x, ahead) + 0.03, -ahead);
+      far.bead.push(at === 13 ? 0.03 : 0.014, seed, 6, strength * (0.35 + 0.05 * at));
+      // Combed round the mounds, as those close by.
+      slopeAt(x, ahead, slope);
+      const own = Math.min(1, Math.hypot(slope.x, slope.ahead) * 2.6);
+      const heading = Math.atan2(slope.x, -slope.ahead) * own + 1.2 * Math.sin(x * 0.4 + ahead * 0.3) * (1 - own);
+      x += Math.sin(heading) * 0.16;
+      ahead += Math.cos(heading) * 0.16;
     }
   }
   cloud(far, besideMaterial).visible = false;
@@ -250,9 +255,9 @@ export function* createGround({ uTime, uHeight, uOpen, density = 1 }) {
     /** How much light is left on it, 0 to 1, how `near` the walk has come to the giant, and how `clear` it stands there; once half of the light has gone one sees through it. */
     light(lit, near, clear) {
       uLit.value = lit;
-      uBeside.value = 2.6 * lit * near;
+      uBeside.value = 1.7 * lit * near;
       const rest = Math.max(0, (lit - 0.55) / 0.45);
-      uMist.value = clear * rest;
+      uMist.value = 0.3 * clear * rest; // nearly black, as everywhere
       for (const points of beside) points.visible = near > 0;
       earth.visible = rest > 0;
     },

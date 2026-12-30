@@ -49,6 +49,15 @@
   position: absolute;
   top: max(1.25rem, 4svh);
   left: max(1.25rem, 4.5vw);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.misty-hill__logo img {
+  display: block;
   width: clamp(6.5rem, 5.5rem + 3vw, 9rem);
   height: auto;
   filter: brightness(0) invert(1);
@@ -89,8 +98,17 @@
 
 /* The title stands as large as the forest's own, with its sentence in the small text of the site. */
 .misty-hill__title {
-  font-size: min(14.6vw, 5rem);
-  line-height: 0.9;
+  font-size: min(10vw, 5rem);
+  line-height: 0.95;
+}
+
+.misty-hill__eyebrow {
+  margin-bottom: clamp(0.75rem, 2.4svh, 1.5rem);
+  font-size: clamp(0.875rem, 0.82rem + 0.28vw, 1.1875rem);
+  font-weight: 300;
+  line-height: 1.35;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .misty-hill__line span {
@@ -98,28 +116,39 @@
   text-wrap: balance;
 }
 
+/* On phones the second line breaks once more. */
 .misty-hill__title span {
   display: block;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .misty-hill__text {
   max-width: 46rem;
   margin: clamp(1rem, 3svh, 1.75rem) auto 0;
   font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.375rem);
-  font-weight: 500;
-  text-transform: uppercase;
+  font-weight: var(--body-weight);
   line-height: 1.4;
 }
 
 @media (min-width: 640px) {
   .misty-hill__title {
-    font-size: min(8.8vw, 18svh);
+    font-size: min(6.2vw, 15svh);
+  }
+
+  .misty-hill__title span {
+    white-space: nowrap;
   }
 
   /* Clear of the button at the foot. */
   .misty-hill__opening {
     padding-bottom: 7svh;
+  }
+}
+
+/* A tall screen has no room beside the tree, so the words stand above it. */
+@media (min-width: 640px) and (max-aspect-ratio: 1/1) {
+  .misty-hill__opening {
+    padding-bottom: 38svh;
   }
 }
 
@@ -130,7 +159,7 @@
 }
 
 /* Then all comes in turn: the title, its sentence, and what can be pressed. */
-.forest-journey__viewport:has(.preloader) .misty-hill__opening .misty-hill__text {
+.forest-journey__viewport:has(.preloader) .misty-hill__opening :is(.misty-hill__eyebrow, .misty-hill__text) {
   transition: opacity 1.4s ease 1.35s, filter 1.4s ease 1.35s;
 }
 
@@ -138,12 +167,12 @@
   transition: opacity 1.4s ease 1.9s, visibility 0s;
 }
 
-.forest-journey__viewport:has(.preloader:not([data-leaving])) :is(.misty-hill__opening .misty-hill__text, .misty-hill__onward) {
+.forest-journey__viewport:has(.preloader:not([data-leaving])) :is(.misty-hill__opening .misty-hill__eyebrow, .misty-hill__opening .misty-hill__text, .misty-hill__onward) {
   opacity: 0;
   transition: none;
 }
 
-.forest-journey__viewport:has(.preloader:not([data-leaving])) .misty-hill__opening .misty-hill__text {
+.forest-journey__viewport:has(.preloader:not([data-leaving])) .misty-hill__opening :is(.misty-hill__eyebrow, .misty-hill__text) {
   filter: blur(6px);
 }
 
@@ -155,7 +184,8 @@
   transition: opacity 1.5s ease 0.65s, filter 1.5s ease 0.65s, transform 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.65s;
 }
 
-.misty-hill__onward {
+.misty-hill__onward,
+.misty-hill__ask {
   position: absolute;
   border: 0;
   background: none;
@@ -194,6 +224,23 @@
   border-radius: 50%;
 }
 
+.misty-hill__ask {
+  bottom: calc(max(1.75rem, 5.5svh) + 100lvh - 100svh);
+  left: 50%;
+  padding: 1.25rem 2.25rem;
+  font-size: var(--text-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  translate: -50% 0;
+  transition: opacity 0.7s ease 0.4s, visibility 0s, background-color 0.3s ease, color 0.3s ease;
+}
+
+.misty-hill__ask:not([data-shown]) {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.5s ease, visibility 0s 0.5s;
+}
+
 /* A second ring opens round the first, again and again. */
 .misty-hill__onward span::before {
   content: "";
@@ -217,7 +264,7 @@
   width: 0.7rem;
 }
 
-.misty-hill__onward:focus-visible {
+:is(.misty-hill__onward, .misty-hill__ask, .misty-hill__logo):focus-visible {
   outline: 2px solid #fff;
   outline-offset: 4px;
 }

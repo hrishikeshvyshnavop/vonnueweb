@@ -79,17 +79,20 @@ const vertexShader = `
     // From further away the grains lie closer together in the picture, and each has to give less.
     float share = min(1.0, pow(19.0 / uFar, 1.6)) * (1.0 - 0.62 * uQuiet * smoothstep(1.0, 6.0, hold));
     float light = grain.x * share * (0.42 + 0.50 * wave + held) + 0.4 * tip * mix(0.25, 1.0, uSway) * share * grain.x + 1.1 * signal * (0.3 + grain.x);
+    // Seen whole, the roots are only drawn in outline, finer and darker, or they would run together into one white cluster.
+    float whole = uSway * smoothstep(7.0, 15.0, uFar);
+    light *= 1.0 - 0.18 * whole;
     // What lies further back steps into the dark, which tells one root from the other.
     float depth = exp(-max(0.0, away - uFar + 7.0) * 0.12);
     vec3 color = mix(vec3(0.06, 0.40, 0.52), vec3(0.30, 0.88, 0.96), clamp(light * 0.9, 0.0, 1.0));
-    color = mix(color, vec3(0.80, 0.98, 1.0), clamp(0.42 * wave * grain.x + 0.5 * tip + 0.6 * signal + 0.22 * held, 0.0, 0.85));
+    color = mix(color, vec3(0.80, 0.98, 1.0), clamp(0.42 * wave * grain.x + 0.5 * tip + 0.6 * signal + 0.22 * held, 0.0, 0.85) * (1.0 - 0.6 * whole));
     // The last short stretch of it goes into the dark as it draws in.
     light *= uDim * smoothstep(0.0, 5.0, uGrown);
     float size = grain.z * uHeight * projectionMatrix[1][1] * 0.5 / away;
     float shown = clamp(size, 1.4, uHeight * 0.008);
     vLight = color * light * depth * min(1.0, 0.35 + size / shown) * smoothstep(1.0, 3.5, away);
     gl_PointSize = shown;
-    gl_Position = along > reached ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * view;
+    gl_Position = along > reached || fract(grain.y * 37.0) < 0.5 * whole ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * view;
   }
 `;
 const fragmentShader = `

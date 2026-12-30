@@ -19,7 +19,7 @@ const plan = [
   { off: -5.7, size: 0.6, back: 0.7, eye: [0.5, 0.75, 3.7], goal: [0, 1.6, 0], clear: [1.8, 2.4] },
   { off: 6.6, size: 1, back: 8, eye: [0.1, 1.7, 3.6], goal: [-0.2, 0.3, -2.6], clear: [14, 1.7] },
   { off: -5.0, size: 0.42, back: 0.6, eye: [0.35, 0.5, 2.15], goal: [0, 0.72, 0], clear: [1.4, 2.0] },
-  { off: 0, size: 1, back: 1, eye: [0, 3.2, 3.5], goal: [0, 4.6, -9], clear: [0, 0] },
+  { off: 5.2, size: 0.8, back: 0.7, eye: [0.6, 2.2, 6.2], goal: [0.3, 1.6, 0], clear: [3, 2.8] },
 ];
 
 export const stations = plan.map(({ off, back, ...own }, index) => {

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { endOpening, onSoundChange, openSound, soundEnabled } from "./sound";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { endOpening, openSound } from "./sound";
 import "./forest-intro.css";
 import "./preloader.css";
 
@@ -33,6 +33,11 @@ const typed = (() => {
   };
 })();
 
+/** Whether the sentence has already been read on this visit: it is shown on the first load only. */
+const openedBefore = () => {
+  try { return sessionStorage.getItem("vonnue-opened") !== null; } catch { return false; }
+};
+
 /**
  * The preloader: one sentence that types itself while the forest is built, after thebrain.aquest.it. When
  * all has loaded it clears on the misty hill. The typing is all opacity animations in the stylesheet, so it
@@ -56,9 +61,8 @@ export default function Preloader({
   const [read, setRead] = useState(false);
   const done = ready && read;
   const lastLetter = useRef<HTMLSpanElement>(null);
-  const audible = useSyncExternalStore(onSoundChange, soundEnabled, () => false);
 
-  useEffect(() => openSound({
+  useEffect(() => (openedBefore() ? undefined : openSound({
     letters: typed.letters,
     // From the typing's own clock, which started before any script did. The browser drops an animation once
     // it is over, so it is the last letter's; after that there is nothing left to hear.
@@ -68,17 +72,22 @@ export default function Preloader({
       const start = typing?.startTime;
       return typeof start === "number" ? performance.now() - start : undefined;
     },
-  }), []);
+  })), []);
 
   useEffect(() => {
-    if (leaving) endOpening();
+    if (!leaving) return;
+    endOpening();
+    try { sessionStorage.setItem("vonnue-opened", "1"); } catch { /* It is only shown again. */ }
   }, [leaving]);
 
   useEffect(() => {
+    // Later on there is only the dark, until the hill is there.
+    const before = openedBefore();
+    if (before) document.body.dataset.returning = "";
     const timers = [
-      window.setTimeout(onTextShown, buildFrom),
+      window.setTimeout(onTextShown, before ? 0 : buildFrom),
       // With reduced motion nothing is typed, and there is only the sentence to read.
-      window.setTimeout(() => setRead(true), window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 2500 : typed.end + restAtEnd),
+      window.setTimeout(() => setRead(true), before ? 0 : window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 2500 : typed.end + restAtEnd),
     ];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [onTextShown]);
@@ -95,9 +104,6 @@ export default function Preloader({
         <p role="status" className="sr-only">Loading</p>
         {/* eslint-disable-next-line @next/next/no-img-element -- a small inline SVG logo */}
         <img className="preloader__logo" src="/vonnue-logo.svg" alt="" width={418} height={68} />
-        <p className="preloader__sound" data-on={audible || undefined} aria-hidden="true">
-          <span>Click</span><span>Tap</span> anywhere for sound
-        </p>
         <p className="preloader__text" aria-hidden="true">
           {typed.words.map((word, index) => (
             <span key={index}>

@@ -31,9 +31,13 @@
   translate: -50% -50%;
   font-family: var(--font-site), system-ui, sans-serif;
   font-size: clamp(1rem, 0.95rem + 0.25vw, 1.25rem);
-  font-weight: 500;
+  font-weight: var(--body-weight);
   line-height: 1.5;
-  text-transform: uppercase;
+}
+
+/* It is there on the first load of a visit only (see layout.tsx). */
+body[data-returning] .preloader__text {
+  display: none;
 }
 
 .preloader__word {
@@ -62,36 +66,6 @@
 /* After the last one it stays, and blinks until all has loaded. */
 .preloader__word > span[data-last]::after {
   animation: preloader-blink 1.1s step-end var(--at) infinite;
-}
-
-/* Browsers keep quiet until the visitor does something, so this says what to do; it goes once there is sound. */
-.preloader__sound {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: max(1.75rem, 5svh);
-  font-family: var(--font-site), system-ui, sans-serif;
-  font-size: 0.75rem;
-  font-weight: 500;
-  text-align: center;
-  text-transform: uppercase;
-  color: #9fb6c4;
-  transition: opacity 0.5s ease;
-  animation: preloader-typed 1s ease 1s backwards;
-}
-
-.preloader__sound[data-on],
-.preloader[data-leaving] .preloader__sound {
-  opacity: 0;
-}
-
-.preloader__sound > span + span {
-  display: none;
-}
-
-@media (hover: none) {
-  .preloader__sound > span { display: none; }
-  .preloader__sound > span + span { display: inline; }
 }
 
 /* Then the sentence clears away as the hill's own lines do, and the hill comes through behind it. The logo

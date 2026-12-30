@@ -2,23 +2,18 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { glideTo, journeyFraction } from "../story-scroll";
+import Clients from "./clients";
+import Stages from "./stages";
 import { flightAt } from "./flight";
 import { screens } from "./journey";
 import { showText } from "../story-text";
-import { contactEmail, momentAt, spoken, turnAt } from "./story";
+import { contactEmail, momentAt, spoken, stageAt, turnAt } from "./story";
 import "./story-words.css";
 
 const enquiry = `mailto:${contactEmail}?subject=${encodeURIComponent("A challenge to discuss")}`;
 
 // Where the roots are in sight, so a signal can be seen.
 const [firstRoots, lastRoots] = ["together", "yours"].map((id) => spoken.findIndex((moment) => moment.id === id));
-
-/** A title, with the words that carry the accent colour picked out. */
-function Title({ title, accent }: { title: string; accent?: string }) {
-  if (!accent) return title;
-  const [before, after] = title.split(accent);
-  return <>{before}<span className="moment__accent">{accent}</span>{after}</>;
-}
 
 /** The opening title: large and thin, each letter clearing out of a blur in turn. */
 function OpeningTitle({ title, lines }: { title: string; lines: string[] }) {
@@ -50,6 +45,7 @@ export default function StoryWords({ place }: {
   const flights = useRef<(HTMLDivElement | null)[]>([]);
   const [current, setCurrent] = useState(0);
   const [turn, setTurn] = useState(0);
+  const [stage, setStage] = useState(-1);
   const [signalled, setSignalled] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -87,6 +83,7 @@ export default function StoryWords({ place }: {
       });
       const index = momentAt(screen);
       setCurrent(index);
+      setStage(stageAt(screen));
       if (index >= 0 && spoken[index].inTurn) setTurn(turnAt(spoken[index], screen));
     };
     // The words trail softly behind the scroll, as the walk does.
@@ -118,13 +115,13 @@ export default function StoryWords({ place }: {
 
   return (
     <div ref={root} className="story-words">
-      {spoken.map(({ id, title, lines, accent, nature, body, items, inTurn, contact, soft, over, aside: beside }, index) => (
-        <section key={id} id={id} className={lines ? "moment hero" : "moment"} data-soft={soft} data-aside={beside} data-over={over} data-shown={index === current || undefined}>
+      {spoken.map(({ id, title, lines, nature, body, items, inTurn, contact, clients, ask, long, soft, over, aside: beside }, index) => title && (
+        <section key={id} id={id} className={lines ? "moment hero" : "moment"} data-soft={soft} data-aside={beside} data-over={over} data-clients={clients} data-long={long} data-shown={index === current || undefined}>
           <div ref={(element) => { flights.current[index] = element; }} className="moment__flight">
             {nature && <p className="moment__nature">{nature}</p>}
             {lines
               ? <OpeningTitle title={title} lines={lines} />
-              : <h2 className="moment__title"><Title title={title} accent={accent} /></h2>}
+              : <h2 className="moment__title">{title}</h2>}
             {body && !lines && <p className="moment__body">{body}</p>}
             {items && (
               <ul className="moment__items" data-in-turn={inTurn || undefined}>
@@ -136,6 +133,7 @@ export default function StoryWords({ place }: {
                 ))}
               </ul>
             )}
+            {ask && <button type="button" className="moment__button moment__ask" onClick={() => glideTo(1)}>Start a conversation</button>}
             {contact && (
               // Reaching these with the keyboard brings the closing view along.
               <div className="moment__contact" onFocus={() => { if (index !== current) glideTo(1); }}>
@@ -143,6 +141,7 @@ export default function StoryWords({ place }: {
               </div>
             )}
           </div>
+          {clients && <Clients />}
           {lines && (
             <>
               <div className="hero__place">{place}</div>
@@ -158,6 +157,7 @@ export default function StoryWords({ place }: {
           )}
         </section>
       ))}
+      <Stages at={stage} />
       <p className="signal-hint" aria-hidden="true" data-shown={(showText && !signalled && current >= firstRoots && current <= lastRoots) || undefined}>
         <span>Click</span> the roots to send a signal
       </p>

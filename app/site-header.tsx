@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
-import { glideTo } from "./story-scroll";
+import { glideThroughLead } from "./story-scroll";
 import { setSoundStory } from "./sound";
 
 /**
- * The page chrome along the top: the Vonnue logo on the left and Contact on the
- * right, beside the sound switch (sound-button.tsx). It also passes the walk on to the sound, which follows it.
+ * The Vonnue logo in the forest, exactly where the misty hill has it; the menu is in site-menu.tsx.
+ * It also passes the walk on to the sound, which follows it.
  */
 export default function SiteHeader() {
   useEffect(() => {
@@ -25,19 +25,11 @@ export default function SiteHeader() {
     <header className="site-chrome site-header" style={{ visibility: "hidden" }}>
       <a href="#hero-title" className="site-header__logo" aria-label="Vonnue, back to the start" onClick={(event) => {
         event.preventDefault();
-        glideTo(0);
+        glideThroughLead(0);
       }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- a small inline SVG logo */}
         <img src="/vonnue-logo.svg" alt="" width={418} height={68} />
       </a>
-      <div className="site-header__links">
-        <a href="#contact" className="site-header__contact" onClick={(event) => {
-          event.preventDefault();
-          glideTo(1);
-        }}>
-          Contact
-        </a>
-      </div>
     </header>
   );
 }

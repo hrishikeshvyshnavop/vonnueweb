@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { onSoundChange, setSound, soundEnabled } from "./sound";
 
-/** The sound switch: an icon in the top right corner, in the same place on every screen, the preloader included. */
+/** The sound switch: an icon in the bottom right corner, in the same place on every screen, the preloader included. */
 export default function SoundButton() {
   const on = useSyncExternalStore(onSoundChange, soundEnabled, () => false);
   return (

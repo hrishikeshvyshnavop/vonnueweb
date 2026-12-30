@@ -83,9 +83,23 @@ export const stops = [
   ...spoken.map(({ from, to, rest }) => plain + Math.min(screens, rest ?? (to === Infinity ? screens : from + 0.5 * (to - from)))),
 ];
 
+/** Those of them a push goes to. What has no words is passed on the way. */
+const rests = stops.filter((_, index) => index < lines.length || spoken[index - lines.length].title);
+
 let travel: gsap.core.Tween | undefined;
 /** Where the page is gliding to, and where it set out from. */
 let bound: { from: number; to: number } | undefined;
+
+/** When it last came to rest. */
+let rested = 0;
+
+/** How far the wheel has to be turned to go on, in pixels: one notch of a mouse, also where the screen is scaled up. */
+const enough = 60;
+/** How long a push waits for more of it, and how long the page rests at a stop before it takes the next one, in milliseconds. */
+const patience = 650;
+const calm = 500;
+/** After how long without any turning it counts as a new push, not as the end of the last one, in milliseconds. */
+const pause = 160;
 
 function letGo() {
   travel?.kill();
@@ -99,12 +113,18 @@ export function glideTo(fraction: number) {
   if (track) glide(plain + fraction * screens);
 }
 
+/** Glides to where one of the story's moments is read (see glow-forest/story.ts). */
+export function glideToMoment(id: string) {
+  const index = spoken.findIndex((moment) => moment.id === id);
+  if (index >= 0 && journey()) glide(stops[lines.length + index]);
+}
+
 /** Glides to a place on the misty hill, 0–1; at 1 the walk begins. */
 export function glideThroughLead(fraction: number) {
   if (journey()) glide(fraction * plain);
 }
 
-function glide(goal: number, slowest = 5) {
+function glide(goal: number, slowest = 5, quickest = 1.5) {
   letGo();
   const track = journey();
   if (!track) return;
@@ -116,10 +136,13 @@ function glide(goal: number, slowest = 5) {
   bound = { from: page.at, to: goal };
   travel = gsap.to(page, {
     at: goal,
-    duration: Math.min(slowest, 1.5 + Math.abs(goal - page.at) * 0.42),
+    duration: Math.min(slowest, quickest + Math.abs(goal - page.at) * 0.42),
     ease: "sine.inOut",
     onUpdate: () => window.scrollTo(0, placeOnPage(track, page.at)),
-    onComplete: letGo,
+    onComplete: () => {
+      letGo();
+      rested = performance.now();
+    },
   });
 }
 
@@ -127,29 +150,54 @@ function glide(goal: number, slowest = 5) {
 export function goOn(way: 1 | -1) {
   // While it is still under way, on from where it is going.
   const at = bound && Math.sign(bound.to - bound.from) === way ? bound.to : placeNow();
-  const next = way > 0 ? stops.find((stop) => stop > at + 0.05) : stops.findLast((stop) => stop < at - 0.05);
-  if (next !== undefined) glide(next, 4.4);
+  const next = way > 0 ? rests.find((stop) => stop > at + 0.05) : rests.findLast((stop) => stop < at - 0.05);
+  if (next === undefined) return;
+  // Where the camera has far to go, such as down to the roots of the giant tree, it takes its time.
+  const takes = way > 0 ? spoken[stops.indexOf(next) - lines.length]?.takes : undefined;
+  glide(next, takes ?? 4.8, takes ?? 1.9);
 }
 
 /**
- * Takes over the scrolling: one turn of the wheel, one swipe or one key takes the camera to the next stop, where it rests.
+ * Takes over the scrolling: a good turn of the wheel, a swipe or a key takes the camera to the next stop, where it rests.
+ * It never passes one by: a new push on the way there only brings it there sooner.
  * The scroll bar still goes anywhere. With reduced motion the page scrolls as any other. Returns a function that ends it.
  */
 export function restAtStops() {
-  let quietSince = 0;
+  let pushed = 0;
   let last = 0;
-  let turned = 0;
+  let leaning: { from: number; back?: number } | undefined;
   let finger: { y: number; done: boolean } | undefined;
 
   const step = (way: 1 | -1) => {
-    const now = performance.now();
-    if (bound && travel) {
-      const same = Math.sign(bound.to - bound.from) === way;
-      // On the way already: only a push later on, or the other way, counts.
-      if (same && travel.progress() < 0.55) return;
+    // Under way already: it hurries.
+    if (bound && Math.sign(bound.to - bound.from) === way) {
+      if (travel) gsap.to(travel, { timeScale: 2.4, duration: 0.3, overwrite: true });
+      return;
     }
-    quietSince = now;
+    stopLeaning();
     goOn(way);
+  };
+  const stopLeaning = () => {
+    window.clearTimeout(leaning?.back);
+    leaning = undefined;
+    pushed = 0;
+  };
+  /** Gives way a little under a push that is not enough yet, and settles back when no more follows. */
+  const lean = () => {
+    const track = journey();
+    if (!track) return;
+    if (!leaning) {
+      letGo(); // it may still be settling
+      leaning = { from: placeNow() };
+    }
+    const { from } = leaning;
+    const at = { place: Math.min(plain + screens, Math.max(0, from + 0.045 * Math.max(-1, Math.min(1, pushed / enough)))) };
+    window.scrollTo(0, placeOnPage(track, at.place));
+    window.clearTimeout(leaning.back);
+    leaning.back = window.setTimeout(() => {
+      stopLeaning();
+      travel = gsap.to(at, { place: from, duration: 0.7, ease: "sine.out", onUpdate: () => window.scrollTo(0, placeOnPage(track, at.place)), onComplete: letGo });
+    }, patience);
   };
   const onWheel = (event: WheelEvent) => {
     // Zooming stays the browser's.
@@ -157,16 +205,19 @@ export function restAtStops() {
     event.preventDefault();
     // When it was turned, not when a busy page gets round to it.
     const now = event.timeStamp;
-    const fresh = now - last > 160;
+    const turned = event.deltaMode === 1 ? event.deltaY * 30 : event.deltaMode === 2 ? event.deltaY * 600 : event.deltaY;
+    if (!turned) return;
+    // On the way, and for a moment after coming to rest, more of the same push does nothing. (A touchpad keeps on sending for a while.)
+    const anew = now - last > pause && Math.abs(turned) > 3; // the last of a swipe comes in crumbs
+    const onward = bound && Math.sign(bound.to - bound.from) === Math.sign(turned);
+    if (onward && anew) step(turned > 0 ? 1 : -1);
+    const same = bound ? onward : now - rested < calm && !anew;
+    if (same || now - last > patience || Math.sign(turned) !== Math.sign(pushed)) pushed = 0;
     last = now;
-    if (fresh) turned = 0;
-    turned += event.deltaMode === 1 ? event.deltaY * 30 : event.deltaMode === 2 ? event.deltaY * 600 : event.deltaY;
-    if (Math.abs(turned) < 12) return;
-    // A touchpad keeps on sending for a while after the fingers have left it: that is still the same push.
-    if (!fresh && (bound || now - quietSince < 900)) return;
-    const way = turned > 0 ? 1 : -1;
-    turned = 0;
-    step(way);
+    if (same) return;
+    pushed += turned;
+    if (Math.abs(pushed) >= enough) step(pushed > 0 ? 1 : -1);
+    else if (!bound) lean();
   };
   const onTouchStart = (event: TouchEvent) => {
     finger = event.touches.length === 1 ? { y: event.touches[0].clientY, done: false } : undefined;
@@ -177,7 +228,7 @@ export function restAtStops() {
     // At the very top a pull down is left to the browser, which reloads the page.
     if (moved < 0 && window.scrollY <= 0) return;
     if (event.cancelable) event.preventDefault();
-    if (finger.done || Math.abs(moved) < 28) return;
+    if (finger.done || Math.abs(moved) < 56) return;
     finger.done = true;
     step(moved > 0 ? 1 : -1);
   };
@@ -200,6 +251,7 @@ export function restAtStops() {
   window.addEventListener("keydown", onKey);
   window.addEventListener("pointerdown", onPress);
   return () => {
+    stopLeaning();
     letGo();
     window.removeEventListener("wheel", onWheel);
     window.removeEventListener("touchstart", onTouchStart);

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, Inter_Tight } from "next/font/google";
+import { Figtree, Geist_Mono, Inter_Tight } from "next/font/google";
 import { contactEmail } from "./glow-forest/story";
 import { siteDescription, siteTitle, siteUrl } from "./site";
 import "./globals.css";
@@ -14,6 +14,13 @@ const site = Figtree({
 // Those are set thin, close to the Helvetica Neue Thin of naya-studio-dubai.webflow.io.
 const thin = Inter_Tight({
   variable: "--font-thin",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+// The menu and the buttons.
+const mono = Geist_Mono({
+  variable: "--font-mono",
   subsets: ["latin"],
   display: "swap",
 });
@@ -40,14 +47,18 @@ const organisation = JSON.stringify({
   email: contactEmail,
 });
 
+// The preloader's sentence is for the first load of a visit (see preloader.tsx). Known before anything is painted, so that it never flashes up.
+const returning = "try{if(sessionStorage.getItem('vonnue-opened'))document.body.dataset.returning=''}catch{}";
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${site.variable} ${thin.variable} h-full antialiased`}
+      className={`${site.variable} ${thin.variable} ${mono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: organisation }} />
+        <script dangerouslySetInnerHTML={{ __html: returning }} />
         {children}
       </body>
     </html>
